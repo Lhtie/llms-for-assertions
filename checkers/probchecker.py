@@ -436,7 +436,18 @@ def load_prob_model(langid, mkey=None):
         if os.environ.get('PROBCHECKER_MODEL_PATH'):
             from llm import modelpaths
             paths = dict(modelpaths, **{mkey: os.environ['PROBCHECKER_MODEL_PATH']})
-        tokenizer, model, devices = load_model(mkey, modelpaths=paths)
+        load_kwargs = {"modelpaths": paths}
+        if is_vllm_model(mkey):
+            # Saved-response scoring is serial. Bound prefill workspace and avoid
+            # graph capture, without truncating responses or reducing context.
+            load_kwargs["vllm_overrides"] = {
+                "max_num_seqs": 1,
+                "enforce_eager": True,
+                "enable_chunked_prefill": True,
+                "max_num_batched_tokens": 512,
+                "enable_prefix_caching": False,
+            }
+        tokenizer, model, devices = load_model(mkey, **load_kwargs)
         config["model"] = {
             "tokenizer": tokenizer,
             "model": model,

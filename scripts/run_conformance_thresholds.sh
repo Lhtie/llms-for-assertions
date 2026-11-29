@@ -2,6 +2,7 @@
 # Reuse saved conformance scores; independently run a threshold/active sweep.
 set -euo pipefail
 PIPELINE_PYTHON="${PIPELINE_PYTHON:-python3}"
+PIPELINE_MODEL=gpt-oss-120b
 PIPELINE_THRESHOLDS=(0.3 0.5 0.6 0.7 0.9)
 PIPELINE_DATASETS=(c2s_aug naturalness buggyasrts buggycodes)
 PIPELINE_PREPARE_ONLY=0
@@ -11,6 +12,7 @@ PIPELINE_OUTPUT_ROOT=""
 PIPELINE_KEEP_WORK=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --model|--model-path) PIPELINE_MODEL="${2:?Missing model name or path}"; shift 2 ;;
     --thresholds)
       shift; PIPELINE_THRESHOLDS=()
       while [[ $# -gt 0 && "$1" != --* ]]; do PIPELINE_THRESHOLDS+=("$1"); shift; done
@@ -26,11 +28,17 @@ while [[ $# -gt 0 ]]; do
     --keep-work) PIPELINE_KEEP_WORK=1; shift ;;
     -h|--help)
       echo 'Usage: bash scripts/run_conformance_thresholds.sh [--thresholds 0.3 0.5 0.6 0.7 0.9] [--datasets c2s_aug naturalness buggyasrts buggycodes] [--limit N] [--prepare-only] [--force] [--keep-work] [--output-root DIR]'
-      echo 'Reuses saved conformance scores; no LLM model or model path is required.'
+      echo '--model NAME_OR_PATH selects GPT-OSS-120B (default) or Qwen2.5-Coder-32B-Instruct saved results; weights are not loaded.'
       exit 0 ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+case "${PIPELINE_MODEL%/}" in
+  *[Qq]wen2.5-Coder-32B-Instruct|*Qwen25-Coder-32B-Instruct)
+    PIPELINE_REPORT_MODEL=Qwen25-Coder-32B-Instruct ;;
+  *gpt-oss-120b) PIPELINE_REPORT_MODEL=gpt-oss-120b ;;
+  *) echo 'Use gpt-oss-120b or Qwen2.5-Coder-32B-Instruct (name or directory path).' >&2; exit 2 ;;
+esac
 [[ "$PIPELINE_LIMIT" =~ ^[0-9]+$ ]] || { echo '--limit must be a nonnegative integer.' >&2; exit 2; }
 if [[ ! -f checker.py && -f /app/checker.py ]]; then
   shopt -s dotglob nullglob
@@ -39,7 +47,7 @@ if [[ ! -f checker.py && -f /app/checker.py ]]; then
   done
 fi
 [[ -f checker.py && -f utils/dispatch.py ]] || { echo 'Run from the project directory.' >&2; exit 2; }
-export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0,1}"
+export CUDA_VISIBLE_DEVICES=0,1
 export VLLM_WORKER_MULTIPROC_METHOD="${VLLM_WORKER_MULTIPROC_METHOD:-spawn}"
 PIPELINE_JOB_USER="${LOGNAME:-${USER:-chtc-$(id -u)}}"
 export LOGNAME="$PIPELINE_JOB_USER" USER="$PIPELINE_JOB_USER"
@@ -53,8 +61,8 @@ done
 for threshold in "${PIPELINE_THRESHOLDS[@]}"; do
 for dataset in "${PIPELINE_DATASETS[@]}"; do
   case "$dataset" in
-    c2s_aug) report_name=resultsgpt-oss-120bdefault-06-True.txt ;;
-    naturalness|buggyasrts|buggycodes) report_name="results${dataset}gpt-oss-120bdefault-06-True.txt" ;;
+    c2s_aug) report_name="results${PIPELINE_REPORT_MODEL}default-06-True.txt" ;;
+    naturalness|buggyasrts|buggycodes) report_name="results${dataset}${PIPELINE_REPORT_MODEL}default-06-True.txt" ;;
     *) echo "Unsupported dataset: $dataset" >&2; exit 2 ;;
   esac
   source_report="results/$dataset/checks/$report_name"

@@ -72,7 +72,7 @@ def _load_transformers():
     return torch, AutoModelForCausalLM, AutoModelForSequenceClassification, AutoTokenizer
 
 
-def load_model(mkey, modelpaths=None, task="causal_lm"):
+def load_model(mkey, modelpaths=None, task="causal_lm", vllm_overrides=None):
     paths = modelpaths
     if paths is None:
         paths = globals().get("modelpaths")
@@ -145,6 +145,9 @@ def load_model(mkey, modelpaths=None, task="causal_lm"):
                 "torch_dtype": "bfloat16",
             },
         }
+        # Explicit caller overrides; ordinary generation keeps its original defaults.
+        if vllm_overrides:
+            llm_kwargs.update(vllm_overrides)
         model = LLM(**llm_kwargs)
         tokenizer = model.get_tokenizer()
         devices = None

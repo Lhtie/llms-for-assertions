@@ -36,7 +36,7 @@ if [[ ! -f checker.py && -f /app/checker.py ]]; then
   done
 fi
 [[ -f checker.py && -f utils/dispatch.py ]] || { echo 'Run from the project directory.' >&2; exit 2; }
-export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0,1}"
+export CUDA_VISIBLE_DEVICES=0,1
 export VLLM_WORKER_MULTIPROC_METHOD="${VLLM_WORKER_MULTIPROC_METHOD:-spawn}"
 PIPELINE_JOB_USER="${LOGNAME:-${USER:-chtc-$(id -u)}}"
 export LOGNAME="$PIPELINE_JOB_USER" USER="$PIPELINE_JOB_USER"
