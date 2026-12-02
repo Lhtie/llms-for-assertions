@@ -784,4 +784,6 @@ if __name__ == "__main__":
         outfd.write(toprint)
         outfd.flush()
         outfd.close()
+        if os.environ.get("CHECKER_COMPLETION_MARKER") == "1":
+            print(f"Checker report complete: {report_path}", file=sys.stderr, flush=True)
     else: print(toprint)

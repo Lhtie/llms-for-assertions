@@ -1,0 +1,30 @@
+; A: assert \forall int i; 0 <= i && i < this.size() - 1; this.elementAt(i).equals(\result[i + 1]);
+; B: assert \forall int i; 0 <= i && i < this.size() && i + 1 < \result.length; \result[i + 1].equals(this.get(i));
+; Uninterpreted observations; SAT is not a concrete Java witness.
+; benchmark generated from python API
+(set-info :status unknown)
+(declare-fun s_3f9d4b916efcf28b397a ((_ BitVec 32) (_ BitVec 32)) Bool)
+(declare-fun s_8db004a9c48f593d69e1 ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_d82aaea33246aeac60c6 () (_ BitVec 32))
+(declare-fun s_8344c62b1d9fe610cebd ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_c77e345f5816a540dc5c () (_ BitVec 32))
+(declare-fun s_aea55fbcfc5f94b11e4e ((_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_f5349e96ee857a554d51 ((_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_967914ddc8087f8d75e3 ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+(assert
+ (let (($x1105 (forall ((bound_i_0 (_ BitVec 32)) )(let ((?x407 (s_8db004a9c48f593d69e1 s_d82aaea33246aeac60c6 bound_i_0)))
+ (let ((?x1736 (bvadd bound_i_0 (_ bv1 32))))
+ (let ((?x3524 (s_8344c62b1d9fe610cebd s_c77e345f5816a540dc5c ?x1736)))
+ (let (($x3185 (bvsle (_ bv0 32) bound_i_0)))
+ (let (($x1696 (and (and $x3185 (bvslt bound_i_0 (s_f5349e96ee857a554d51 s_d82aaea33246aeac60c6))) (bvslt ?x1736 (s_aea55fbcfc5f94b11e4e s_c77e345f5816a540dc5c)))))
+ (=> $x1696 (s_3f9d4b916efcf28b397a ?x3524 ?x407))))))))
+ ))
+ (let (($x239 (forall ((bound_i_0 (_ BitVec 32)) )(let ((?x1736 (bvadd bound_i_0 (_ bv1 32))))
+ (let ((?x3524 (s_8344c62b1d9fe610cebd s_c77e345f5816a540dc5c ?x1736)))
+ (let ((?x2206 (s_967914ddc8087f8d75e3 s_d82aaea33246aeac60c6 bound_i_0)))
+ (let (($x1365 (bvslt bound_i_0 (bvsub (s_f5349e96ee857a554d51 s_d82aaea33246aeac60c6) (_ bv1 32)))))
+ (let (($x3185 (bvsle (_ bv0 32) bound_i_0)))
+ (=> (and $x3185 $x1365) (s_3f9d4b916efcf28b397a ?x2206 ?x3524))))))))
+ ))
+ (xor $x239 $x1105))))
+(check-sat)

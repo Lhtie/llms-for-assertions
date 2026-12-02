@@ -447,6 +447,13 @@ def load_prob_model(langid, mkey=None):
                 "max_num_batched_tokens": 512,
                 "enable_prefix_caching": False,
             }
+            # Optional experiment-only sizing; normal generation is unchanged.
+            extra = json.loads(os.environ.get("PROBCHECKER_VLLM_KWARGS", "{}"))
+            allowed = {"tensor_parallel_size", "max_model_len", "gpu_memory_utilization",
+                       "distributed_executor_backend"}
+            if not isinstance(extra, dict) or set(extra) - allowed:
+                raise ValueError("Unsupported PROBCHECKER_VLLM_KWARGS")
+            load_kwargs["vllm_overrides"].update(extra)
         tokenizer, model, devices = load_model(mkey, **load_kwargs)
         config["model"] = {
             "tokenizer": tokenizer,

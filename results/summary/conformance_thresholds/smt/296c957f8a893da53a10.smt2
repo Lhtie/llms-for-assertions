@@ -1,0 +1,32 @@
+; A: assert (index >= 0 && index < \old(this.size())) => \forall int i; index < i && i < this.size(); this.get(i).equals(\old(this.get(i)));
+; B: assert (index >= 0 && index < this.size()) => \forall int i; index < i && i < this.size(); (this.get(i) == null && \old(this.get(i)) == null) || this.get(i).equals(\old(this.get(i)));
+; Uninterpreted observations; SAT is not a concrete Java witness.
+; benchmark generated from python API
+(set-info :status unknown)
+(declare-fun s_3f9d4b916efcf28b397a ((_ BitVec 32) (_ BitVec 32)) Bool)
+(declare-fun s_d3213d7059bb37055bdf ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_d82aaea33246aeac60c6 () (_ BitVec 32))
+(declare-fun s_8db004a9c48f593d69e1 ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_f5349e96ee857a554d51 ((_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_56d58c19e0e0d67b979a () (_ BitVec 32))
+(declare-fun s_6ee662ae1630c7b16a0d ((_ BitVec 32)) (_ BitVec 32))
+(assert
+ (let (($x82 (forall ((bound_i_0 (_ BitVec 32)) )(let ((?x1794 (s_d3213d7059bb37055bdf s_d82aaea33246aeac60c6 bound_i_0)))
+ (let ((?x891 (s_8db004a9c48f593d69e1 s_d82aaea33246aeac60c6 bound_i_0)))
+ (let (($x3100 (s_3f9d4b916efcf28b397a ?x891 ?x1794)))
+ (let (($x3393 (and (bvslt s_56d58c19e0e0d67b979a bound_i_0) (bvslt bound_i_0 (s_f5349e96ee857a554d51 s_d82aaea33246aeac60c6)))))
+ (=> $x3393 (or (and (= (_ bv0 32) ?x891) (= (_ bv0 32) ?x1794)) $x3100)))))))
+ ))
+ (let ((?x625 (s_f5349e96ee857a554d51 s_d82aaea33246aeac60c6)))
+ (let (($x1895 (bvsle (_ bv0 32) s_56d58c19e0e0d67b979a)))
+ (let (($x195 (=> (and $x1895 (bvslt s_56d58c19e0e0d67b979a ?x625)) $x82)))
+ (let (($x3475 (forall ((bound_i_0 (_ BitVec 32)) )(let ((?x1794 (s_d3213d7059bb37055bdf s_d82aaea33246aeac60c6 bound_i_0)))
+ (let ((?x891 (s_8db004a9c48f593d69e1 s_d82aaea33246aeac60c6 bound_i_0)))
+ (let (($x3100 (s_3f9d4b916efcf28b397a ?x891 ?x1794)))
+ (let (($x3393 (and (bvslt s_56d58c19e0e0d67b979a bound_i_0) (bvslt bound_i_0 (s_f5349e96ee857a554d51 s_d82aaea33246aeac60c6)))))
+ (=> $x3393 $x3100))))))
+ ))
+ (let ((?x2120 (s_6ee662ae1630c7b16a0d s_d82aaea33246aeac60c6)))
+ (let (($x122 (=> (and $x1895 (bvslt s_56d58c19e0e0d67b979a ?x2120)) $x3475)))
+ (xor $x122 $x195)))))))))
+(check-sat)

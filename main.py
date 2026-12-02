@@ -16,6 +16,9 @@ if __name__ == "__main__":
     parser.add_argument("--onemsg", type=bool, default=True)
     parser.add_argument("--logprob", default=False, action="store_true")
     parser.add_argument("--write", default=False, action="store_true")
+    parser.add_argument("--resume", action="store_true", help="Skip complete saved generations")
+    parser.add_argument("--max-tokens", type=int, default=1024)
+    parser.add_argument("--completion-marker", action="store_true", help="Emit a flushed marker before model teardown")
     args = parser.parse_args()
 
     for mkey in modelpaths:
@@ -34,6 +37,15 @@ if __name__ == "__main__":
             if(len(args.codelist) != 0 and f.split('.')[-1] not in args.codelist):
                 continue
 
+            saved = os.path.join(dirname, f)
+            if args.resume and args.write:
+                required = [saved, saved + '.extract'] + ([saved + '.logprob'] if args.logprob else [])
+                if all(os.path.isfile(path) for path in required):
+                    with open(saved + '.extract') as fd:
+                        complete = fd.read().count('-' * 20) == args.nsamples
+                    if complete:
+                        continue
+
             fd = open(os.path.join(args.codedir, f), "r")
             code = fd.read()
             fd.close()
@@ -47,12 +59,13 @@ if __name__ == "__main__":
             for _ in range(args.nsamples):
                 if args.logprob:
                     response, logprob_score = generate_with_logprobs(
-                        mkey, model, tokenizer, devices, prompt, args.temp
+                        mkey, model, tokenizer, devices, prompt, args.temp, args.max_tokens
                     )
                     logprob_scores.append(logprob_score)
                 else:
-                    response = run_model(mkey, model, tokenizer, devices, prompt, args.temp)
-                asrt = extract(args.prompt, response, langid)
+                    response = run_model(mkey, model, tokenizer, devices, prompt, args.temp, args.max_tokens)
+                extraction_response = response.rsplit('</think>', 1)[-1] if mkey in {'ds-r1-32', 'muse30', 'devstral24', 'gpt-oss-20'} else response
+                asrt = extract(args.prompt, extraction_response, langid)
                 allrspnse += response + '\n' + "-"*20 + '\n'
                 allasrts += asrt + '\n' + "-"*20 + '\n'
 
@@ -78,5 +91,7 @@ if __name__ == "__main__":
                     print(logprob_scores)
                     print("#"*20)
                 
+        if args.completion_marker:
+            print(f"Generation complete: {dirname}", flush=True)
         del model
         del tokenizer

@@ -35,8 +35,8 @@ while [[ $# -gt 0 ]]; do
 done
 case "${PIPELINE_MODEL%/}" in
   *[Qq]wen2.5-Coder-32B-Instruct|*Qwen25-Coder-32B-Instruct)
-    PIPELINE_REPORT_MODEL=Qwen25-Coder-32B-Instruct ;;
-  *gpt-oss-120b) PIPELINE_REPORT_MODEL=gpt-oss-120b ;;
+    PIPELINE_REPORT_MODEL=Qwen25-Coder-32B-Instruct; PIPELINE_LOG_TAG=qwen ;;
+  *gpt-oss-120b) PIPELINE_REPORT_MODEL=gpt-oss-120b; PIPELINE_LOG_TAG=gpt-oss ;;
   *) echo 'Use gpt-oss-120b or Qwen2.5-Coder-32B-Instruct (name or directory path).' >&2; exit 2 ;;
 esac
 [[ "$PIPELINE_LIMIT" =~ ^[0-9]+$ ]] || { echo '--limit must be a nonnegative integer.' >&2; exit 2; }
@@ -76,8 +76,8 @@ for dataset in "${PIPELINE_DATASETS[@]}"; do
     /^########## / { n++; if(max>0 && n>max) exit; inside=1 }
     inside { print }
     /^####################$/ { inside=0 }
-  ' "$source_report" > "$output/source_checks.txt"
-  mapfile -t tasks < <(sed -n 's/^########## \(.*\) ##########[[:space:]]*$/\1/p' "$output/source_checks.txt")
+  ' "$source_report" > "$output/source_checks-${PIPELINE_LOG_TAG}.txt"
+  mapfile -t tasks < <(sed -n 's/^########## \(.*\) ##########[[:space:]]*$/\1/p' "$output/source_checks-${PIPELINE_LOG_TAG}.txt")
   [[ ${#tasks[@]} -gt 0 ]] || { echo "No tasks in $source_report" >&2; exit 2; }
   missing=0
   for task in "${tasks[@]}"; do
@@ -119,9 +119,9 @@ for dataset in "${PIPELINE_DATASETS[@]}"; do
   "$PIPELINE_PYTHON" -u checker.py \
     --datasets datasets \
     --codedir "$output/inputs" \
-    --active-from-check-file "$output/source_checks.txt" \
+    --active-from-check-file "$output/source_checks-${PIPELINE_LOG_TAG}.txt" \
     --active-score conformance --selection-mode active --active-threshold "$threshold" \
     --outdir "$output" --outname "$report_name" \
-    --write "${PIPELINE_RESUME[@]}" 2>&1 | tee -a "$output/experiment.log"
+    --write "${PIPELINE_RESUME[@]}" 2>&1 | tee -a "$output/experiment-${PIPELINE_LOG_TAG}.log"
 done
 done

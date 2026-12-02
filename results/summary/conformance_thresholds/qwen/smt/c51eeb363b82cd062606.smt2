@@ -1,0 +1,32 @@
+; A: assert index >= 0 && index <= \old(this.size()) => \forall int i; index <= i && i < \old(this.size()); (this.get(i).equals(\old(this.get(i-1))) || (this.get(i) == null && \old(this.get(i)) == null));
+; B: assert index >= 0 && index <= \old(this.size()) => \forall int i; index <= i && i < \old(this.size()); (this.get(i) == null && \old(this.get(i)) == null) || this.get(i).equals(\old(this.get(i-1)));
+; Uninterpreted observations; SAT is not a concrete Java witness.
+; benchmark generated from python API
+(set-info :status unknown)
+(declare-fun s_3f9d4b916efcf28b397a ((_ BitVec 32) (_ BitVec 32)) Bool)
+(declare-fun s_d3213d7059bb37055bdf ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_d82aaea33246aeac60c6 () (_ BitVec 32))
+(declare-fun s_8db004a9c48f593d69e1 ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_6ee662ae1630c7b16a0d ((_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_56d58c19e0e0d67b979a () (_ BitVec 32))
+(assert
+ (let (($x1268 (forall ((bound_i_0 (_ BitVec 32)) )(let ((?x20 (s_8db004a9c48f593d69e1 s_d82aaea33246aeac60c6 bound_i_0)))
+ (let (($x749 (s_3f9d4b916efcf28b397a ?x20 (s_d3213d7059bb37055bdf s_d82aaea33246aeac60c6 (bvsub bound_i_0 (_ bv1 32))))))
+ (let (($x95 (and (= (_ bv0 32) ?x20) (= (_ bv0 32) (s_d3213d7059bb37055bdf s_d82aaea33246aeac60c6 bound_i_0)))))
+ (let (($x523 (bvsle s_56d58c19e0e0d67b979a bound_i_0)))
+ (let (($x33 (and $x523 (bvslt bound_i_0 (s_6ee662ae1630c7b16a0d s_d82aaea33246aeac60c6)))))
+ (=> $x33 (or $x95 $x749))))))))
+ ))
+ (let ((?x375 (s_6ee662ae1630c7b16a0d s_d82aaea33246aeac60c6)))
+ (let (($x740 (and (bvsle (_ bv0 32) s_56d58c19e0e0d67b979a) (bvsle s_56d58c19e0e0d67b979a ?x375))))
+ (let (($x1545 (=> $x740 $x1268)))
+ (let (($x1015 (forall ((bound_i_0 (_ BitVec 32)) )(let (($x95 (and (= (_ bv0 32) (s_8db004a9c48f593d69e1 s_d82aaea33246aeac60c6 bound_i_0)) (= (_ bv0 32) (s_d3213d7059bb37055bdf s_d82aaea33246aeac60c6 bound_i_0)))))
+ (let ((?x20 (s_8db004a9c48f593d69e1 s_d82aaea33246aeac60c6 bound_i_0)))
+ (let (($x749 (s_3f9d4b916efcf28b397a ?x20 (s_d3213d7059bb37055bdf s_d82aaea33246aeac60c6 (bvsub bound_i_0 (_ bv1 32))))))
+ (let (($x523 (bvsle s_56d58c19e0e0d67b979a bound_i_0)))
+ (let (($x33 (and $x523 (bvslt bound_i_0 (s_6ee662ae1630c7b16a0d s_d82aaea33246aeac60c6)))))
+ (=> $x33 (or $x749 $x95))))))))
+ ))
+ (let (($x986 (=> $x740 $x1015)))
+ (xor $x986 $x1545))))))))
+(check-sat)

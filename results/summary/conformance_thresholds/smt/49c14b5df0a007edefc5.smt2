@@ -1,0 +1,33 @@
+; A: assert (i >= 0 && i < \old(this.realSize())) => \forall int j; 0 <= j && j < i; this.unsafeGet(j).equals(\old(this.unsafeGet(j)));
+; B: assert (0 <= i && i < \old(this.realSize())) => \forall int j; 0 <= j && j < i; this.unsafeGet(j) == \old(this.unsafeGet(j));
+; Uninterpreted observations; SAT is not a concrete Java witness.
+; benchmark generated from python API
+(set-info :status unknown)
+(declare-fun s_1d08344aa714a8c772bc ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_d82aaea33246aeac60c6 () (_ BitVec 32))
+(declare-fun s_cf37b9788699a6f327ef ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_bfc45f37650d62652e16 () (_ BitVec 32))
+(declare-fun s_739ab8510a384d273d9b ((_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_3f9d4b916efcf28b397a ((_ BitVec 32) (_ BitVec 32)) Bool)
+(assert
+ (let (($x817 (forall ((bound_j_0 (_ BitVec 32)) )(let ((?x978 (s_1d08344aa714a8c772bc s_d82aaea33246aeac60c6 bound_j_0)))
+ (let ((?x446 (s_cf37b9788699a6f327ef s_d82aaea33246aeac60c6 bound_j_0)))
+ (let (($x1486 (= ?x446 ?x978)))
+ (let (($x445 (bvsle (_ bv0 32) bound_j_0)))
+ (let (($x1818 (and $x445 (bvslt bound_j_0 s_bfc45f37650d62652e16))))
+ (=> $x1818 $x1486)))))))
+ ))
+ (let ((?x1687 (s_739ab8510a384d273d9b s_d82aaea33246aeac60c6)))
+ (let (($x163 (bvsle (_ bv0 32) s_bfc45f37650d62652e16)))
+ (let (($x1407 (and $x163 (bvslt s_bfc45f37650d62652e16 ?x1687))))
+ (let (($x2459 (=> $x1407 $x817)))
+ (let (($x2500 (forall ((bound_j_0 (_ BitVec 32)) )(let ((?x978 (s_1d08344aa714a8c772bc s_d82aaea33246aeac60c6 bound_j_0)))
+ (let ((?x446 (s_cf37b9788699a6f327ef s_d82aaea33246aeac60c6 bound_j_0)))
+ (let (($x2755 (s_3f9d4b916efcf28b397a ?x446 ?x978)))
+ (let (($x445 (bvsle (_ bv0 32) bound_j_0)))
+ (let (($x1818 (and $x445 (bvslt bound_j_0 s_bfc45f37650d62652e16))))
+ (=> $x1818 $x2755)))))))
+ ))
+ (let (($x2253 (=> $x1407 $x2500)))
+ (xor $x2253 $x2459)))))))))
+(check-sat)

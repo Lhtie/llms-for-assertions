@@ -1,0 +1,30 @@
+; A: assert \result.length == \old(this.size()) + 1 && \result[0] == null && (\forall int i; 0 <= i && i < \old(this.size()); \result[i+1].equals(this.get(i)));
+; B: assert \forall int i; 0 <= i && i+1 < \result.length; \result[i+1].equals(this.get(i));
+; Uninterpreted observations; SAT is not a concrete Java witness.
+; benchmark generated from python API
+(set-info :status unknown)
+(declare-fun s_3f9d4b916efcf28b397a ((_ BitVec 32) (_ BitVec 32)) Bool)
+(declare-fun s_8db004a9c48f593d69e1 ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_d82aaea33246aeac60c6 () (_ BitVec 32))
+(declare-fun s_8344c62b1d9fe610cebd ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_c77e345f5816a540dc5c () (_ BitVec 32))
+(declare-fun s_aea55fbcfc5f94b11e4e ((_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_6ee662ae1630c7b16a0d ((_ BitVec 32)) (_ BitVec 32))
+(assert
+ (let (($x1267 (forall ((bound_i_0 (_ BitVec 32)) )(let ((?x1713 (s_8db004a9c48f593d69e1 s_d82aaea33246aeac60c6 bound_i_0)))
+ (let (($x1024 (s_3f9d4b916efcf28b397a (s_8344c62b1d9fe610cebd s_c77e345f5816a540dc5c (bvadd bound_i_0 (_ bv1 32))) ?x1713)))
+ (let ((?x1093 (s_aea55fbcfc5f94b11e4e s_c77e345f5816a540dc5c)))
+ (let ((?x3187 (bvadd bound_i_0 (_ bv1 32))))
+ (let (($x1725 (bvsle (_ bv0 32) bound_i_0)))
+ (=> (and $x1725 (bvslt ?x3187 ?x1093)) $x1024)))))))
+ ))
+ (let (($x1736 (forall ((bound_i_0 (_ BitVec 32)) )(let ((?x1713 (s_8db004a9c48f593d69e1 s_d82aaea33246aeac60c6 bound_i_0)))
+ (let (($x1024 (s_3f9d4b916efcf28b397a (s_8344c62b1d9fe610cebd s_c77e345f5816a540dc5c (bvadd bound_i_0 (_ bv1 32))) ?x1713)))
+ (let (($x1725 (bvsle (_ bv0 32) bound_i_0)))
+ (=> (and $x1725 (bvslt bound_i_0 (s_6ee662ae1630c7b16a0d s_d82aaea33246aeac60c6))) $x1024)))))
+ ))
+ (let ((?x1093 (s_aea55fbcfc5f94b11e4e s_c77e345f5816a540dc5c)))
+ (let (($x3185 (and (= ?x1093 (bvadd (s_6ee662ae1630c7b16a0d s_d82aaea33246aeac60c6) (_ bv1 32))) (= (_ bv0 32) (s_8344c62b1d9fe610cebd s_c77e345f5816a540dc5c (_ bv0 32))))))
+ (let (($x1111 (and $x3185 $x1736)))
+ (xor $x1111 $x1267)))))))
+(check-sat)

@@ -1,0 +1,17 @@
+; A: assert bitIndex >= 0 => !\old(this.get(bitIndex)) == this.get(bitIndex);
+; B: assert this.get(bitIndex) != \old(this.get(bitIndex));
+; Uninterpreted observations; SAT is not a concrete Java witness.
+; benchmark generated from python API
+(set-info :status unknown)
+(declare-fun s_d3213d7059bb37055bdf ((_ BitVec 32) (_ BitVec 32)) Bool)
+(declare-fun s_498c520f4242898a31d3 () (_ BitVec 32))
+(declare-fun s_d82aaea33246aeac60c6 () (_ BitVec 32))
+(declare-fun s_8db004a9c48f593d69e1 ((_ BitVec 32) (_ BitVec 32)) Bool)
+(assert
+ (let (($x2715 (s_d3213d7059bb37055bdf s_d82aaea33246aeac60c6 s_498c520f4242898a31d3)))
+ (let (($x2434 (s_8db004a9c48f593d69e1 s_d82aaea33246aeac60c6 s_498c520f4242898a31d3)))
+ (let (($x2713 (and (distinct $x2434 $x2715) true)))
+ (let (($x1306 (bvsle (_ bv0 32) s_498c520f4242898a31d3)))
+ (let (($x825 (=> $x1306 (= (not $x2715) $x2434))))
+ (xor $x825 $x2713)))))))
+(check-sat)

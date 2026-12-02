@@ -1,0 +1,30 @@
+; A: assert !c.isEmpty() => \forall int i; 0<=i && i<c.size(); this.contains(c.toArray()[i]);
+; B: assert \forall int i; 0<=i && i<c.size(); this.contains(c.toArray()[i]) && this.size() == c.size();
+; Uninterpreted observations; SAT is not a concrete Java witness.
+; benchmark generated from python API
+(set-info :status unknown)
+(declare-fun s_f5349e96ee857a554d51 ((_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_c335c0f3153ae23735b9 () (_ BitVec 32))
+(declare-fun s_d82aaea33246aeac60c6 () (_ BitVec 32))
+(declare-fun s_e8b5493f6d84cc864c48 ((_ BitVec 32) (_ BitVec 32)) Bool)
+(declare-fun s_8344c62b1d9fe610cebd ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_3f1a2453051f56a0050d ((_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_93ec090e11a138b42046 ((_ BitVec 32)) Bool)
+(assert
+ (let (($x1740 (forall ((bound_i_0 (_ BitVec 32)) )(let ((?x1348 (s_f5349e96ee857a554d51 s_c335c0f3153ae23735b9)))
+ (let ((?x1506 (s_8344c62b1d9fe610cebd (s_3f1a2453051f56a0050d s_c335c0f3153ae23735b9) bound_i_0)))
+ (let (($x2459 (s_e8b5493f6d84cc864c48 s_d82aaea33246aeac60c6 ?x1506)))
+ (let (($x2271 (and $x2459 (= (s_f5349e96ee857a554d51 s_d82aaea33246aeac60c6) ?x1348))))
+ (let (($x1545 (bvsle (_ bv0 32) bound_i_0)))
+ (let (($x1951 (and $x1545 (bvslt bound_i_0 ?x1348))))
+ (=> $x1951 $x2271))))))))
+ ))
+ (let (($x141 (forall ((bound_i_0 (_ BitVec 32)) )(let ((?x1506 (s_8344c62b1d9fe610cebd (s_3f1a2453051f56a0050d s_c335c0f3153ae23735b9) bound_i_0)))
+ (let (($x2459 (s_e8b5493f6d84cc864c48 s_d82aaea33246aeac60c6 ?x1506)))
+ (let (($x1545 (bvsle (_ bv0 32) bound_i_0)))
+ (let (($x1951 (and $x1545 (bvslt bound_i_0 (s_f5349e96ee857a554d51 s_c335c0f3153ae23735b9)))))
+ (=> $x1951 $x2459))))))
+ ))
+ (let (($x2248 (=> (not (s_93ec090e11a138b42046 s_c335c0f3153ae23735b9)) $x141)))
+ (xor $x2248 $x1740)))))
+(check-sat)

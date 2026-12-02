@@ -1,0 +1,30 @@
+; A: assert fromIndex >= 0 && toIndex >= 0 && fromIndex <= toIndex => \forall int i; fromIndex <= i && i < toIndex; this.get(i) == !\old(this.get(i));
+; B: assert fromIndex >= 0 && toIndex >= 0 && fromIndex <= toIndex => \forall int i; fromIndex <= i && i < toIndex; this.get(i) != \old(this.get(i)) ;
+; Uninterpreted observations; SAT is not a concrete Java witness.
+; benchmark generated from python API
+(set-info :status unknown)
+(declare-fun s_d3213d7059bb37055bdf ((_ BitVec 32) (_ BitVec 32)) Bool)
+(declare-fun s_d82aaea33246aeac60c6 () (_ BitVec 32))
+(declare-fun s_8db004a9c48f593d69e1 ((_ BitVec 32) (_ BitVec 32)) Bool)
+(declare-fun s_e2c909dc607494a1c329 () (_ BitVec 32))
+(declare-fun s_6e9d54ee11ad82903332 () (_ BitVec 32))
+(assert
+ (let (($x1079 (forall ((bound_i_0 (_ BitVec 32)) )(let (($x938 (s_d3213d7059bb37055bdf s_d82aaea33246aeac60c6 bound_i_0)))
+ (let (($x1909 (s_8db004a9c48f593d69e1 s_d82aaea33246aeac60c6 bound_i_0)))
+ (let (($x1251 (bvsle s_6e9d54ee11ad82903332 bound_i_0)))
+ (let (($x2024 (and $x1251 (bvslt bound_i_0 s_e2c909dc607494a1c329))))
+ (=> $x2024 (and (distinct $x1909 $x938) true)))))))
+ ))
+ (let (($x2358 (bvsle s_6e9d54ee11ad82903332 s_e2c909dc607494a1c329)))
+ (let (($x2333 (bvsle (_ bv0 32) s_e2c909dc607494a1c329)))
+ (let (($x2279 (bvsle (_ bv0 32) s_6e9d54ee11ad82903332)))
+ (let (($x573 (and (and $x2279 $x2333) $x2358)))
+ (let (($x2498 (=> $x573 $x1079)))
+ (let (($x988 (forall ((bound_i_0 (_ BitVec 32)) )(let (($x1909 (s_8db004a9c48f593d69e1 s_d82aaea33246aeac60c6 bound_i_0)))
+ (let (($x1251 (bvsle s_6e9d54ee11ad82903332 bound_i_0)))
+ (let (($x2024 (and $x1251 (bvslt bound_i_0 s_e2c909dc607494a1c329))))
+ (=> $x2024 (= $x1909 (not (s_d3213d7059bb37055bdf s_d82aaea33246aeac60c6 bound_i_0))))))))
+ ))
+ (let (($x539 (=> $x573 $x988)))
+ (xor $x539 $x2498))))))))))
+(check-sat)

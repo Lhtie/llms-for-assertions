@@ -1,0 +1,31 @@
+; A: assert e != null => \forall int j; 0<=j && j<\old(this.size()); \old(this.contains(this.get(j))) && this.contains(\old(this.get(j)));
+; B: assert e != null => \forall int j; 0<=j && j<\old(this.size()); \old(this.get(j)).equals(this.get(j));
+; Uninterpreted observations; SAT is not a concrete Java witness.
+; benchmark generated from python API
+(set-info :status unknown)
+(declare-fun s_3f9d4b916efcf28b397a ((_ BitVec 32) (_ BitVec 32)) Bool)
+(declare-fun s_8db004a9c48f593d69e1 ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_d82aaea33246aeac60c6 () (_ BitVec 32))
+(declare-fun s_d3213d7059bb37055bdf ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_6ee662ae1630c7b16a0d ((_ BitVec 32)) (_ BitVec 32))
+(declare-fun s_0e232f9a67dcc3a77005 () (_ BitVec 32))
+(declare-fun s_e8b5493f6d84cc864c48 ((_ BitVec 32) (_ BitVec 32)) Bool)
+(declare-fun s_5f7c0ca96c37eeaa673b ((_ BitVec 32) (_ BitVec 32)) Bool)
+(assert
+ (let (($x2484 (forall ((bound_j_0 (_ BitVec 32)) )(let ((?x2712 (s_d3213d7059bb37055bdf s_d82aaea33246aeac60c6 bound_j_0)))
+ (let (($x26 (s_3f9d4b916efcf28b397a ?x2712 (s_8db004a9c48f593d69e1 s_d82aaea33246aeac60c6 bound_j_0))))
+ (let (($x295 (bvsle (_ bv0 32) bound_j_0)))
+ (let (($x901 (and $x295 (bvslt bound_j_0 (s_6ee662ae1630c7b16a0d s_d82aaea33246aeac60c6)))))
+ (=> $x901 $x26))))))
+ ))
+ (let (($x1575 (and (distinct (_ bv0 32) s_0e232f9a67dcc3a77005) true)))
+ (let (($x2262 (=> $x1575 $x2484)))
+ (let (($x20 (forall ((bound_j_0 (_ BitVec 32)) )(let ((?x2712 (s_d3213d7059bb37055bdf s_d82aaea33246aeac60c6 bound_j_0)))
+ (let (($x829 (and (s_5f7c0ca96c37eeaa673b s_d82aaea33246aeac60c6 ?x2712) (s_e8b5493f6d84cc864c48 s_d82aaea33246aeac60c6 ?x2712))))
+ (let (($x295 (bvsle (_ bv0 32) bound_j_0)))
+ (let (($x901 (and $x295 (bvslt bound_j_0 (s_6ee662ae1630c7b16a0d s_d82aaea33246aeac60c6)))))
+ (=> $x901 $x829))))))
+ ))
+ (let (($x1545 (=> $x1575 $x20)))
+ (xor $x1545 $x2262)))))))
+(check-sat)

@@ -1,5 +1,6 @@
 import os
 import pathlib
+from functools import partial
 os.environ.setdefault("USER", "chtc")
 os.environ.setdefault("LOGNAME", os.environ["USER"])
 os.environ.setdefault("USERNAME", os.environ["USER"])
@@ -13,6 +14,10 @@ modelpaths = {
     "mc7": "Magicoder-S-DS-6.7B",
     "oc7": "OpenCodeInterpreter-DS-6.7B",
     "qw32": "Qwen2.5-Coder-32B-Instruct",
+    "ds-r1-32": "DeepSeek-R1-Distill-Qwen-32B",
+    "muse30": "Muse-Glimmer-30B",
+    "devstral24": "Devstral-Small-2-24B-Instruct-2512",
+    "gpt-oss-20": "gpt-oss-20b",
     "gpt3": "gpt-3.5-turbo",
     "gpt4": "gpt-4.1",
     "gpt5": "gpt-5.5",
@@ -54,7 +59,7 @@ def is_cloudflare_api_model(mkey):
 
 
 def is_vllm_model(mkey):
-    return mkey == "gpt-oss"
+    return mkey in {"gpt-oss", "gpt-oss-20", "ds-r1-32", "muse30", "devstral24"}
 
 
 def is_claude_code_model(mkey):
@@ -77,6 +82,8 @@ def load_model(mkey, modelpaths=None, task="causal_lm", vllm_overrides=None):
     if paths is None:
         paths = globals().get("modelpaths")
     mpath = paths[mkey]
+    if os.environ.get("LOCAL_LLM_MKEY") == mkey:
+        mpath = os.environ.get("LOCAL_LLM_MODEL_PATH", mpath)
 
     if is_api_model(mkey):
         from openai import OpenAI
@@ -145,9 +152,21 @@ def load_model(mkey, modelpaths=None, task="causal_lm", vllm_overrides=None):
                 "torch_dtype": "bfloat16",
             },
         }
+        if mkey != "gpt-oss":
+            # Preserve the existing GPT-OSS-120B defaults. Other backbones may
+            # ship quantized weights (e.g. Devstral FP8); honor their config.
+            llm_kwargs = {
+                "model": mpath,
+                "tensor_parallel_size": 2,
+                "dtype": "auto",
+                "max_model_len": 32768,
+            }
         # Explicit caller overrides; ordinary generation keeps its original defaults.
         if vllm_overrides:
             llm_kwargs.update(vllm_overrides)
+        if os.environ.get("LOCAL_LLM_MKEY") == mkey:
+            import json
+            llm_kwargs.update(json.loads(os.environ.get("LOCAL_LLM_VLLM_KWARGS", "{}")))
         model = LLM(**llm_kwargs)
         tokenizer = model.get_tokenizer()
         devices = None
@@ -180,6 +199,14 @@ def load_model(mkey, modelpaths=None, task="causal_lm", vllm_overrides=None):
     else:
         raise ValueError(f"Unsupported task: {task}")
 
+    if mkey == "muse30" and tokenizer is not None:
+        # Muse renders this kwarg as "Reasoning strength: xhigh." in its
+        # system block. Apply it at load time so generation, conformance,
+        # and saved-response logprob scoring share the same chat template.
+        tokenizer.apply_chat_template = partial(
+            tokenizer.apply_chat_template, reasoning_strength="xhigh"
+        )
+
     return tokenizer, model, devices
 
 
@@ -190,6 +217,8 @@ def move_inputs_to_model(inputs, model, devices):
 
 
 def run_model(mkey, model, tokenizer, devices, prompt, temp=0.0, max_tokens=1024):
+    if os.environ.get("LOCAL_LLM_MKEY") == mkey:
+        max_tokens = int(os.environ.get("LOCAL_LLM_MAX_TOKENS", max_tokens))
     if is_api_model(mkey):
         inputs = prompt
     elif is_claude_code_model(mkey):
@@ -222,7 +251,10 @@ def run_model(mkey, model, tokenizer, devices, prompt, temp=0.0, max_tokens=1024
                 max_tokens=max_tokens,
             ),
         )
-        return outputs[0].outputs[0].text
+        text = outputs[0].outputs[0].text
+        if mkey in {"ds-r1-32", "muse30", "devstral24", "gpt-oss-20"}:
+            text = text.rsplit("</think>", 1)[-1]
+        return text
     if is_claude_code_model(mkey):
         return model.generate(inputs, temp=temp, max_tokens=max_tokens)
 
