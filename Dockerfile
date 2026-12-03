@@ -19,7 +19,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 
 # Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+RUN python -m pip install --upgrade pip && \
+    python -m pip install --no-cache-dir -r requirements.txt && \
+    python -m pip check && \
+    python -c 'import torch; from importlib.metadata import version; assert torch.version.cuda == "12.8", torch.version.cuda; assert version("vllm") == "0.20.0+cu129", version("vllm")' && \
+    python -c 'from transformers.models.auto.configuration_auto import CONFIG_MAPPING; required = ("mistral3", "ministral3", "gpt_oss", "qwen2", "llama"); assert all(key in CONFIG_MAPPING for key in required), "Missing model configuration"'
 
 # Set HF Cache directory
 RUN mkdir -p /app/.cache/huggingface && \

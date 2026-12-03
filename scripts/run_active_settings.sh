@@ -33,14 +33,14 @@ def terminate(signum, frame):
 signal.signal(signal.SIGTERM, terminate)
 
 sys.path.insert(0, str(Path.cwd()))
-from llm import modelpaths, is_api_model, is_claude_code_model
+from llm import modelpaths, is_api_model, is_claude_code_model, validate_devstral_dependencies
 
 parser = argparse.ArgumentParser(description=(
     'Reuse saved checks/generations, run conformance+active at 0.6 and '
     'logprob+active without conformance. '
-    'Missing checks trigger generation and a full local threshold=0.6 run first.'))
+    'Missing checks trigger generation and a full threshold=0.6 run first; Muse uses Together API.'))
 parser.add_argument('--model', '--model-path', required=True,
-                    help='Local model directory or registered mkey (e.g. ds-r1-32)')
+                    help='Local model directory/mkey, or muse30 for Together API')
 parser.add_argument('--mkey', help='Registered mkey, needed for a custom directory name')
 parser.add_argument('--datasets', nargs='+',
                     default=['c2s_sub', 'buggycodes', 'buggyasrts', 'naturalness'])
@@ -70,11 +70,16 @@ requested_name = Path(args.model.rstrip('/')).name
 mkey = args.mkey or (args.model if args.model in modelpaths else next(
     (key for key, path in modelpaths.items()
      if normalize(Path(path).name) == normalize(requested_name)), None))
-if mkey not in modelpaths or is_api_model(mkey) or is_claude_code_model(mkey):
-    parser.error('Choose a local mkey: gpt-oss, gpt-oss-20, qw32, ds-r1-32, muse30, devstral24')
-model_path = Path(modelpaths[mkey] if args.model in modelpaths else args.model)
-if not args.prepare_only and not model_path.is_dir():
+if mkey not in modelpaths or (is_api_model(mkey) and mkey != "muse30") or is_claude_code_model(mkey):
+    parser.error('Choose mkey: gpt-oss, gpt-oss-20, qw32, ds-r1-32, devstral24, or muse30 (Together API)')
+model_path = Path(modelpaths[mkey] if is_api_model(mkey) or args.model in modelpaths else args.model)
+if not args.prepare_only and not is_api_model(mkey) and not model_path.is_dir():
     parser.error(f'Local model directory does not exist: {model_path}')
+if mkey == "devstral24" and not args.prepare_only:
+    try:
+        validate_devstral_dependencies()
+    except RuntimeError as exc:
+        parser.error(str(exc))
 report_model = Path(modelpaths[mkey]).name.replace('.', '')
 groups = []
 for name in args.datasets:
@@ -255,7 +260,7 @@ def bootstrap(group):
         shutil.copyfile(inputs / name, selected / name)
     samples = args.nsamples or (3 if group == 'buggyasrts' else 5)
     generation_root = Path(args.output_root) / group
-    generation = generation_root / modelpaths[mkey] / 'default-0.6-True'
+    generation = generation_root / Path(modelpaths[mkey]).name / 'default-0.6-True'
     report = output / f'results{group}{report_model}default-06-True.txt'
     env = local_environment()
     work = Path(tempfile.mkdtemp(prefix='ac-'))

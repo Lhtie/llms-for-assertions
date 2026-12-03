@@ -317,6 +317,12 @@ def get_generated_token_logprobs(choice):
     if logprobs is None:
         return []
 
+    # Together returns tokens/token_logprobs rather than OpenAI's content list.
+    together_values = (logprobs.get("token_logprobs") if isinstance(logprobs, dict)
+                       else getattr(logprobs, "token_logprobs", None))
+    if together_values is not None:
+        return [float(value) for value in together_values if value is not None]
+
     content = logprobs.get("content") if isinstance(logprobs, dict) else getattr(logprobs, "content", None)
     if not content:
         return []
@@ -361,7 +367,13 @@ def generate_api_with_logprobs(model, prompt, temp=0.0, max_tokens=1024):
         )
     choice = outputs.choices[0]
     response = get_choice_message_content(choice)
-    return response, summarize_logprobs(get_generated_token_logprobs(choice))
+    scores = summarize_logprobs(get_generated_token_logprobs(choice))
+    if getattr(model, "model_name", "") == "meta-models/Muse-Glimmer-30B" and not scores["num_tokens"]:
+        raise RuntimeError(
+            "Together Muse returned no generation logprobs; cannot run no-conf/logprob "
+            "selection on these candidates. Do not substitute fabricated scores."
+        )
+    return response, scores
 
 
 def generate_vllm_with_logprobs(model, tokenizer, prompt, temp=0.0, max_tokens=1024):

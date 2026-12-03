@@ -64,7 +64,7 @@ if __name__ == "__main__":
                     logprob_scores.append(logprob_score)
                 else:
                     response = run_model(mkey, model, tokenizer, devices, prompt, args.temp, args.max_tokens)
-                extraction_response = response.rsplit('</think>', 1)[-1] if mkey in {'ds-r1-32', 'muse30', 'devstral24', 'gpt-oss-20'} else response
+                extraction_response = response.rsplit('</think>', 1)[-1] if mkey in {'ds-r1-32', 'muse30', 'gpt-oss-20'} else response
                 asrt = extract(args.prompt, extraction_response, langid)
                 allrspnse += response + '\n' + "-"*20 + '\n'
                 allasrts += asrt + '\n' + "-"*20 + '\n'

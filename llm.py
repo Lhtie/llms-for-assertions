@@ -1,6 +1,5 @@
 import os
 import pathlib
-from functools import partial
 os.environ.setdefault("USER", "chtc")
 os.environ.setdefault("LOGNAME", os.environ["USER"])
 os.environ.setdefault("USERNAME", os.environ["USER"])
@@ -15,8 +14,8 @@ modelpaths = {
     "oc7": "OpenCodeInterpreter-DS-6.7B",
     "qw32": "Qwen2.5-Coder-32B-Instruct",
     "ds-r1-32": "DeepSeek-R1-Distill-Qwen-32B",
-    "muse30": "Muse-Glimmer-30B",
     "devstral24": "Devstral-Small-2-24B-Instruct-2512",
+    "muse30": "meta-models/Muse-Glimmer-30B",
     "gpt-oss-20": "gpt-oss-20b",
     "gpt3": "gpt-3.5-turbo",
     "gpt4": "gpt-4.1",
@@ -51,7 +50,7 @@ def normalize_openai_chat_kwargs(mkey, kwargs):
 
 
 def is_together_api_model(mkey):
-    return mkey in {"gpt-oss-api", "qw3-235b"}
+    return mkey in {"gpt-oss-api", "qw3-235b", "muse30"}
 
 
 def is_cloudflare_api_model(mkey):
@@ -59,7 +58,7 @@ def is_cloudflare_api_model(mkey):
 
 
 def is_vllm_model(mkey):
-    return mkey in {"gpt-oss", "gpt-oss-20", "ds-r1-32", "muse30", "devstral24"}
+    return mkey in {"gpt-oss", "gpt-oss-20", "ds-r1-32", "devstral24"}
 
 
 def is_claude_code_model(mkey):
@@ -77,12 +76,31 @@ def _load_transformers():
     return torch, AutoModelForCausalLM, AutoModelForSequenceClassification, AutoTokenizer
 
 
+def validate_devstral_dependencies():
+    """Check configuration support before loading any Devstral GPU weights."""
+    from importlib.metadata import version, PackageNotFoundError
+    remedy = 'Install requirements.txt in the Python environment running this script.'
+    try:
+        from transformers.models.auto.configuration_auto import CONFIG_MAPPING
+        from packaging.version import Version
+        if not all(name in CONFIG_MAPPING for name in ("mistral3", "ministral3")):
+            raise RuntimeError(f'Transformers {version("transformers")} lacks ministral3. {remedy}')
+        if Version(version("vllm")) < Version("0.20.0"):
+            raise RuntimeError(f'This Devstral configuration requires vLLM >= 0.20.0. {remedy}')
+        if Version(version("mistral-common")) < Version("1.11.0"):
+            raise RuntimeError(f'Devstral requires mistral-common >= 1.11.0 in this environment. {remedy}')
+    except (ImportError, PackageNotFoundError) as exc:
+        raise RuntimeError(f'Missing Devstral inference dependencies. {remedy}') from exc
+
+
 def load_model(mkey, modelpaths=None, task="causal_lm", vllm_overrides=None):
+    if mkey == "devstral24":
+        validate_devstral_dependencies()
     paths = modelpaths
     if paths is None:
         paths = globals().get("modelpaths")
     mpath = paths[mkey]
-    if os.environ.get("LOCAL_LLM_MKEY") == mkey:
+    if not is_api_model(mkey) and os.environ.get("LOCAL_LLM_MKEY") == mkey:
         mpath = os.environ.get("LOCAL_LLM_MODEL_PATH", mpath)
 
     if is_api_model(mkey):
@@ -112,10 +130,12 @@ def load_model(mkey, modelpaths=None, task="causal_lm", vllm_overrides=None):
                 ),
             )
         elif is_together_api_model(mkey):
-            from keysecrets import together_key
-
+            api_key = os.environ.get("TOGETHER_API_KEY")
+            if not api_key:
+                from keysecrets import together_key
+                api_key = together_key
             oai_client = OpenAI(
-                api_key=os.environ.get("TOGETHER_API_KEY", together_key),
+                api_key=api_key,
                 base_url="https://api.together.ai/v1",
             )
         else:
@@ -125,6 +145,17 @@ def load_model(mkey, modelpaths=None, task="causal_lm", vllm_overrides=None):
 
         tokenizer = None
         def model(msgdict, **k):
+            if mkey == "muse30":
+                msgdict = [dict(message) for message in msgdict]
+                system = next((message for message in msgdict if message.get("role") == "system"), None)
+                if system is None:
+                    msgdict.insert(0, {"role": "system", "content": "Reasoning strength: xhigh."})
+                else:
+                    system["content"] = "Reasoning strength: xhigh.\n\n" + system.get("content", "")
+                # Muse's chat endpoint requires a JSON boolean, not integer 1.
+                if "logprobs" in k:
+                    k["logprobs"] = bool(k["logprobs"])
+                    k.pop("top_logprobs", None)
             if is_reasoning_api_model(mkey):
                 k.setdefault("reasoning_effort", "medium")
                 k = normalize_openai_chat_kwargs(mkey, k)
@@ -154,13 +185,17 @@ def load_model(mkey, modelpaths=None, task="causal_lm", vllm_overrides=None):
         }
         if mkey != "gpt-oss":
             # Preserve the existing GPT-OSS-120B defaults. Other backbones may
-            # ship quantized weights (e.g. Devstral FP8); honor their config.
+            # ship quantized weights; honor their config.
             llm_kwargs = {
                 "model": mpath,
                 "tensor_parallel_size": 2,
                 "dtype": "auto",
                 "max_model_len": 32768,
             }
+        if mkey == "devstral24":
+            # The official checkpoint is FP8; do not overwrite its text
+            # architecture or quantization with GPT-OSS's BF16 overrides.
+            llm_kwargs.update(max_num_seqs=1, enforce_eager=True)
         # Explicit caller overrides; ordinary generation keeps its original defaults.
         if vllm_overrides:
             llm_kwargs.update(vllm_overrides)
@@ -198,14 +233,6 @@ def load_model(mkey, modelpaths=None, task="causal_lm", vllm_overrides=None):
         devices = {p.device for p in model.parameters()}
     else:
         raise ValueError(f"Unsupported task: {task}")
-
-    if mkey == "muse30" and tokenizer is not None:
-        # Muse renders this kwarg as "Reasoning strength: xhigh." in its
-        # system block. Apply it at load time so generation, conformance,
-        # and saved-response logprob scoring share the same chat template.
-        tokenizer.apply_chat_template = partial(
-            tokenizer.apply_chat_template, reasoning_strength="xhigh"
-        )
 
     return tokenizer, model, devices
 
@@ -252,7 +279,7 @@ def run_model(mkey, model, tokenizer, devices, prompt, temp=0.0, max_tokens=1024
             ),
         )
         text = outputs[0].outputs[0].text
-        if mkey in {"ds-r1-32", "muse30", "devstral24", "gpt-oss-20"}:
+        if mkey in {"ds-r1-32", "gpt-oss-20"}:
             text = text.rsplit("</think>", 1)[-1]
         return text
     if is_claude_code_model(mkey):
