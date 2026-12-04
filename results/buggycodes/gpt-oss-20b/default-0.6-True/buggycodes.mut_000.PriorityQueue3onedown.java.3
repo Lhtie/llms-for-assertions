@@ -1,0 +1,178 @@
+analysisWe need to produce an assert statement for the comment after poll method. The comment: 
+```
+// @@@ If the queue is still non-empty after polling, then the new head is greater than or equal to the old head according to the queue's ordering.
+```
+We need to express this property: after poll, if queue still non-empty, then new head >= old head according to ordering. We need to use old to refer to state before method call. Since we are writing assertion inside method, we need to refer to old state. Use \old(this.peek())? But after poll, result removed. The old head is \old(this.peek()). The new head is this.peek() after the method. Condition: size > 0? Actually after poll, size is new size. If size>0, then this.peek() >= \old(this.peek()). We need to express comparison according to ordering. For comparator: if comparator != null, compare(newHead, oldHead) >= 0. Else natural ordering: ((Comparable) newHead).compareTo(oldHead) >= 0. So assertion: if (size > 0) => ... But size refers to new size. We can use \result? No result is the removed element. We don't need result. Use this.size? After poll, size field. So condition: this.size > 0 => ... But we should use \result? Not needed.
+
+Thus assert: this.size > 0 => (comparator != null ? this.comparator.compare(this.peek(), \old(this.peek())) >= 0 : ((Comparable)this.peek()).compareTo(\old(this.peek())) >= 0);
+
+But need to refer to comparator field. Use this.comparator.
+
+But cannot use ternary in assert? We can use logical OR: (this.comparator != null && this.comparator.compare(this.peek(), \old(this.peek())) >= 0) || (this.comparator == null && ((Comparable)this.peek()).compareTo(\old(this.peek())) >= 0). But we also need to guard that this.peek()!=null? But after poll, if non-empty, peek() not null. Let's assume.
+
+Also need to ensure old peek exists: \old(this.peek()) may be null if queue empty before? But condition is size>0, but old size may be >0? Actually if queue non-empty after polling, then before polling size must have been >1, so old peek is not null. So fine.
+
+Thus final assert: assert this.size > 0 => ((this.comparator != null && this.comparator.compare(this.peek(), \old(this.peek())) >= 0) || (this.comparator == null && ((Comparable)this.peek()).compareTo(\old(this.peek())) >= 0));
+
+Wrap in <code> block.assistantfinal<code>assert this.size > 0 => ((this.comparator != null && this.comparator.compare(this.peek(), \old(this.peek())) >= 0) || (this.comparator == null && ((Comparable)this.peek()).compareTo(\old(this.peek())) >= 0));</code>
+--------------------
+analysisWe need to produce an assert statement corresponding to the comment:
+
+"// @@@ If the queue is still non-empty after polling, then the new head is greater than or equal to the old head according to the queue's ordering."
+
+We need to analyze the code: method poll() returns E result. It obtains es = queue; result = es[0]; if result != null then modCount++; n = --size; x = es[n]; es[n] = null; if (n > 0) { final Comparator<? super E> cmp; // BUG: moves the last element to the root without restoring heap order. // Bug code: es[0] = x // Fails: //   this.size()>0 => (this.comparator()!=null && this.comparator().compare(this.peek(), \old(this.peek()))>=0) || (this.comparator()==null && ((Comparable) this.peek()).compareTo(\old(this.peek()))>=0) es[0] = x; }
+
+So after poll, if size > 0 (i.e., after decrement, n>0 means new size >0), then es[0] (new head) is assigned x, the last element. We need to assert that if the queue is still non-empty after polling, then the new head is >= old head according to ordering. So we need to capture old head value as \old(this.peek()); but careful: after poll, they set result = es[0] before removal. So old head is result. But after poll, result is returned. The new head is this.peek() after poll. But we need to assert that if new size >0, then new head >= old head. But due to bug, it might not hold. But we need to express the intended property. So assertion: if \old(this.size()) > 1 ? Wait: After poll, size decreases by 1. Condition: if queue is still non-empty after polling. That means after poll, size > 0. Equivalent to \old(this.size()) > 1? Let's derive: Let old size = s0. In poll, if result != null, then size becomes s0-1. Then if n>0 (meaning s0-1 > 0). So condition: s0 > 1. So we need to assert: if \old(this.size()) > 1, then this.peek() >= \old(this.peek()) according to ordering. But we need to use comparator or natural ordering. The comment says "according to the queue's ordering". So we need to express using comparator if present else natural ordering. In Java code, they have final Comparator<? super E> cmp; but cmp is not used. But for the assertion, we need to express the comparison. We can use the syntax: (this.comparator()!=null && this.comparator().compare(this.peek(), \old(this.peek())) >= 0) || (this.comparator()==null && ((Comparable)this.peek()).compareTo(\old(this.peek())) >= 0). That's similar to the "Fails:" line.
+
+Thus final assertion: assert (\old(this.size()) > 1) => ((this.comparator()!=null && this.comparator().compare(this.peek(), \old(this.peek())) >= 0) || (this.comparator()==null && ((Comparable)this.peek()).compareTo(\old(this.peek())) >= 0));
+
+But we need to consider that result may be null if queue empty. In that case, no assertion needed. But condition s0 > 0? Wait: If queue empty, result = null, then method returns null. If queue has at least one element, result != null. The assertion only relevant when after poll queue still non-empty: that means old size > 1. So we can assert that if old size > 1, then new head >= old head. That is correct.
+
+We also need to refer to old peek: \old(this.peek()). But note: after poll, peek() returns new head. But old peek is the value before poll. So yes.
+
+Thus final assert statement: assert (\old(this.size()) > 1) => ((this.comparator()!=null && this.comparator().compare(this.peek(), \old(this.peek())) >= 0) || (this.comparator()==null && ((Comparable)this.peek()).compareTo(\old(this.peek())) >= 0));
+
+But we also need to consider that result may be null if queue was empty. But condition old size > 1 ensures queue non-empty before poll. So that's fine.
+
+We need to output exactly one assert statement. Use code block.
+
+Thus final answer.assistantfinal<code>assert (\old(this.size()) > 1) => ((this.comparator()!=null && this.comparator().compare(this.peek(), \old(this.peek())) >= 0) || (this.comparator()==null && ((Comparable)this.peek()).compareTo(\old(this.peek())) >= 0));</code>
+--------------------
+analysisWe need to produce an assert statement corresponding to the comment after the `poll` method. The comment:
+
+```
+// @@@ If the queue is still non-empty after polling, then the new head is greater than or equal to the old head according to the queue's ordering.
+```
+
+We need to express that if size > 0 after poll, then the new head (peek after poll) is >= old head according to ordering.
+
+We need to refer to old value of peek before poll. In method, they compute result = (E) ((es = queue)[0]) which is old head. They then may modify queue[0] to x (last element). After operation, if size>0, the new head is es[0] (after assignment). But the bug comment says: "If the queue is still non-empty after polling, then the new head is greater than or equal to the old head according to the queue's ordering." That is a property we want to assert.
+
+In formal assertion, we need to refer to old peek value: \old(this.peek()), and new peek value: this.peek() after operation. But note that peek() method returns queue[0] if size>0. After poll, if size>0, peek() returns es[0] after assignment. So we assert:
+
+if (size > 0) then (comparator != null ? comparator.compare(this.peek(), \old(this.peek())) >= 0 : ((Comparable)this.peek()).compareTo(\old(this.peek())) >= 0).
+
+But we also need to express that the queue is still non-empty after polling: size > 0. But size is a field, after poll. So we need to refer to this.size or size. Since size is field. In method, after poll, size is decreased by one. So after poll, this.size is new size. So we assert:
+
+if (this.size > 0) then ordering property.
+
+However, we need to capture old peek value; we can use \old(this.peek()). But note that peek() uses queue[0] at time of call. But after poll, peek() will return new head. So \old(this.peek()) refers to old head before poll. Good.
+
+But we need to express ordering. In Java, comparator may be null in which case natural ordering. So we may need to use the same expression as in the comment: (this.comparator()!=null && this.comparator().compare(this.peek(), \old(this.peek()))>=0) || (this.comparator()==null && ((Comparable)this.peek()).compareTo(\old(this.peek()))>=0).
+
+But we also need to consider that if comparator==null, cast to Comparable. That matches the code in comment.
+
+Thus final assert statement:
+
+assert (this.size > 0) => ((this.comparator()!=null && this.comparator().compare(this.peek(), \old(this.peek()))>=0) || (this.comparator()==null && ((Comparable)this.peek()).compareTo(\old(this.peek()))>=0));
+
+However, we might need to use \result? But result is old head. But we need old peek, which is result? Actually result = (E) ((es = queue)[0]) which is old head. So \old(this.peek()) is same as result. But we can use \result or \old(this.peek()). But \result is the return value of method, which equals old head. So we can use \result. But the spec says: "To refer to the return value of the method in the assert statement, you can use the \result variable." So we can use \result instead of \old(this.peek()). But the comment refers to old head; but \result is old head. But we need to be careful: In the context of an assert statement inside the method, \result refers to the return value. Since the method returns result, which is old head. So we can use \result. But we also need to refer to old peek; but result is old head. So we can use \result. That may be simpler.
+
+Thus assert:
+
+assert (this.size > 0) => ((this.comparator()!=null && this.comparator().compare(this.peek(), \result)>=0) || (this.comparator()==null && ((Comparable)this.peek()).compareTo(\result)>=0));
+
+But we need to ensure that we use \result. But note that \result refers to the value returned by the method after execution. That's the old head. So use \result.
+
+We also need to ensure that we refer to this.size > 0 after poll. size field is changed earlier. So we use (this.size > 0). But maybe we should use size > 0 (since size is a field). In spec, we can refer to this.size.
+
+Thus final assert statement:
+
+assert this.size > 0 => ((this.comparator()!=null && this.comparator().compare(this.peek(), \result)>=0) || (this.comparator()==null && ((Comparable)this.peek()).compareTo(\result)>=0));
+
+Wrap in <code> block.
+
+Check parentheses: assert (this.size > 0) => ((this.comparator()!=null && this.comparator().compare(this.peek(), \result)>=0) || (this.comparator()==null && ((Comparable)this.peek()).compareTo(\result)>=0));
+
+We might need to use \result inside the expression. Yes.
+
+Thus final answer.assistantfinal<code>assert this.size > 0 => ((this.comparator()!=null && this.comparator().compare(this.peek(), \result)>=0) || (this.comparator()==null && ((Comparable)this.peek()).compareTo(\result)>=0));</code>
+--------------------
+analysisWe need to produce assert statement corresponding to comment after poll method. The comment:
+
+// @@@ If the queue is still non-empty after polling, then the new head is greater than or equal to the old head according to the queue's ordering.
+
+We need to express that if after poll, size>0, then new head >= old head. Using comparator or natural ordering. The code uses comparator or natural ordering. We need to refer to old head: \old(this.peek())? Wait after poll returns result (old head). But old head is the result before removal. After poll, new head is this.peek() (since after poll, peek returns new head). So we need to assert that if size>0 after poll, then ordering relation holds. The ordering: if comparator != null, comparator.compare(newHead, oldHead) >=0. If comparator==null, compareTo(newHead, oldHead) >=0.
+
+We need to express that in assert statement. Use \old(this.size()). But size is updated before returning. In method, after removal, size--. So at end, size is new size. We can use \old(this.size()) to refer to old size. But after poll, size is new size. The condition "queue is still non-empty after polling" means size > 0 after poll. That is this.size()>0. So we assert: this.size()>0 => ordering.
+
+But we need to refer to old head: \old(this.peek())? But peek before removal uses queue[0] before removal. But after removal, peek returns new head. But \old(this.peek()) refers to peek before method execution? However peek may read queue[0] which at start is the old head. But after method, peek will return new head. But we want old head. So we can use \old(this.peek()) as old head. But careful: In Java, peek method returns queue[0] if size>0 else null. But after removal, before setting es[0]=x, the queue[0] is old head. But after setting es[0]=x, queue[0] becomes new head. But peek after removal will return new head. But \old(this.peek()) will evaluate to old head because old state. So yes.
+
+Thus assert: this.size()>0 => (this.comparator()!=null ? this.comparator().compare(this.peek(), \old(this.peek()))>=0 : ((Comparable)this.peek()).compareTo(\old(this.peek()))>=0)
+
+But we need to use \result? The method returns result which is old head. The comment says new head >= old head. So we can use \result as old head. But \result is the returned value. Yes, \result holds the old head. So we can use \result. So we can write:
+
+assert this.size()>0 => (this.comparator()!=null ? this.comparator().compare(this.peek(), \result)>=0 : ((Comparable)this.peek()).compareTo(\result)>=0);
+
+But we need to use assert syntax: assert condition; But we need to produce one assert statement.
+
+Simplify: assert this.size()>0 => (this.comparator()!=null => this.comparator().compare(this.peek(), \result)>=0) && (this.comparator()==null => ((Comparable)this.peek()).compareTo(\result)>=0);
+
+But we need to use parentheses and =>.
+
+We can use: assert this.size()>0 => (this.comparator()!=null => this.comparator().compare(this.peek(), \result)>=0) && (this.comparator()==null => ((Comparable)this.peek()).compareTo(\result)>=0);
+
+But maybe better to use conditional expression inside: ((this.comparator()!=null) ? this.comparator().compare(this.peek(), \result)>=0 : ((Comparable)this.peek()).compareTo(\result)>=0). But assert expects boolean.
+
+Let's craft final statement:
+
+assert this.size()>0 => (this.comparator()!=null ? this.comparator().compare(this.peek(), \result)>=0 : ((Comparable)this.peek()).compareTo(\result)>=0);
+
+But need to ensure the ternary returns boolean. Yes.
+
+Thus final code:
+
+<code>assert this.size()>0 => (this.comparator()!=null ? this.comparator().compare(this.peek(), \result)>=0 : ((Comparable)this.peek()).compareTo(\result)>=0);</code>
+
+But the syntax of assert is: assert <condition>; So we need to put the condition after assert. The condition is the implication. So final statement: assert this.size()>0 => ( ... ); That is correct.
+
+Double-check that \result refers to return value. In method, result is local variable assigned before return, but \result refers to method result. So yes.
+
+Thus final answer.assistantfinal```java
+assert this.size()>0 => (this.comparator()!=null ? this.comparator().compare(this.peek(), \result)>=0 : ((Comparable)this.peek()).compareTo(\result)>=0);
+```
+--------------------
+analysisWe need to read code and produce an assert statement corresponding to comment starting with "@@@": inside poll method.
+
+We need to reflect natural language assertion: "If the queue is still non-empty after polling, then the new head is greater than or equal to the old head according to the queue's ordering."
+
+We need to use \old for old expression. The old head is the element at index 0 before poll. After poll, if size>0, then new head is at index 0. We need to assert that new head >= old head per comparator or natural order.
+
+We have comparator or natural order. In Java priority queue, head is least element. After poll, they set es[0] = x (last element). But bug: they don't restore heap order, so new head may not satisfy ordering. The specification expects that new head >= old head according to ordering. That is the intended property.
+
+We need to express that if size>0 after poll, then comparator.compare(newHead, oldHead) >= 0 if comparator != null else ((Comparable) newHead).compareTo(oldHead) >= 0.
+
+But we need to use \old for old head. For new head, we can use this.peek() after poll? But this.peek() returns the element at index 0 after poll. After poll, result is the removed element. So after poll, we can refer to this.peek() or maybe \result? \result is the removed element. We need new head, not removed. So use this.peek() or \old? We can use this.peek() after poll.
+
+However, we need to express that if size>0, then ordering holds. So assertion: if (this.size()>0) => ... But we are inside poll method. After poll, size is updated: size variable decreased by 1 earlier. At the point of assert, the code returns result. So after this line, size is decreased. In spec, we consider after poll, if size>0 then ordering holds.
+
+We need to refer to old head: \old(this.peek())? But \old refers to state before method call. But after poll, peek() will return new head. \old(this.peek()) will return old head? Wait: \old(this.peek()) refers to the value of peek() before the method call. But peek() is not a method? It is defined, but may rely on queue state. So \old(this.peek()) gives old head. Good.
+
+Now new head is this.peek(). But after poll, if size>0, peek() returns new head. So assert: (this.size()>0) => if comparator != null then comparator.compare(this.peek(), \old(this.peek())) >= 0 else ((Comparable) this.peek()).compareTo(\old(this.peek())) >= 0.
+
+We need to use \result? Not needed.
+
+We need to express condition: if this.size()>0 => ... but note size is a field. In Java code we can refer to this.size. In specification, we can refer to this.size. Use this.size. But we might use \result? Not.
+
+So final assert statement: assert (this.size()>0) => (this.comparator()!=null ? this.comparator().compare(this.peek(), \old(this.peek()))>=0 : ((Comparable)this.peek()).compareTo(\old(this.peek()))>=0);
+
+But we need to use boolean expression. In JML, you can use =>. Use parentheses.
+
+But we need to use \old(this.peek())? Wait, old expression is before method call. But peek() uses queue array. So \old(this.peek()) refers to old head. But we need to refer to old head before poll. Good.
+
+But we also need to refer to this.comparator() method? In code, comparator is a field. Use this.comparator. But in spec, we can use this.comparator() method. In the comment, they refer to this.comparator()!=null. So we can use this.comparator()!=null.
+
+Thus final assert: assert (this.size()>0) => (this.comparator()!=null ? this.comparator().compare(this.peek(), \old(this.peek()))>=0 : ((Comparable)this.peek()).compareTo(\old(this.peek()))>=0);
+
+But we might need to use \result? Not.
+
+But also need to ensure that this.peek() is not null. After poll, if size>0, peek() returns non-null. So fine.
+
+Also need to guard against null comparator and null peek? But queue doesn't allow null elements, so fine.
+
+Thus final answer.
+
+Let's produce final code in <code> block.
+
+assistantfinal<code>assert this.size()>0 => (this.comparator()!=null ? this.comparator().compare(this.peek(), \old(this.peek()))>=0 : ((Comparable)this.peek()).compareTo(\old(this.peek()))>=0);</code>
+--------------------

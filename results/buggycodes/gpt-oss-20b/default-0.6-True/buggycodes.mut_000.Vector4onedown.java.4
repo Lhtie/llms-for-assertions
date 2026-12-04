@@ -1,0 +1,221 @@
+analysisWe need to produce assert statement for the comment in insertElementAt. Let's analyze the method.
+
+Method signature: public synchronized void insertElementAt(E obj, int index)
+
+Preconditions: index > elementCount throws exception. So valid index is 0 <= index <= elementCount. This method inserts obj at index. Implementation: modCount++; final int s = elementCount; Object[] elementData = this.elementData; if (s == elementData.length) elementData = grow(); System.arraycopy(elementData, index, elementData, index + 1, s - index); // bug: writes middle insertions one slot after the requested index. // Bug code: elementData[index == s ? index : index + 1] = obj // Fails: ... elementData[index == s ? index : index + 1] = obj; elementCount = s + 1;
+
+So bug: If index==s (insertion at end), then index==s? index : index+1 picks index. If index < s, it picks index+1, meaning obj inserted one slot after requested index. So after insertion, at index, old element from index stays. At index+1, new obj. So the element at index is unchanged, the element at index+1 is new obj. So elements after insertion point shift up by one, but the element at insertion point remains unchanged? Wait: The copy shifts from index to index+1, so element at index now holds old element at index. The element at index+1 holds old element at index. Then bug writes obj at index+1. So old element at index is lost? Actually after arraycopy, elementData[index] still old element at index? Let's simulate: s=5, index=2. arraycopy from source index 2 to dest 3, length 3. After copy, positions 3,4,5 get old 2,3,4. Position 2 remains old 2? Wait we copy from index 2 to dest 3, length 3: So elementData[3] gets elementData[2], [4] gets [3], [5] gets [4]. Original elementData[2] remains unchanged until overwritten by bug. Then bug writes elementData[index==s?index:index+1] = obj => index+1=3, so writes obj at position 3. So now position 3 holds obj, position 2 remains old element at index 2. So the old element at index2 is still at index2, but the new element is at index3. So the element at index2 is not shifted; elements from index to s-1 are shifted one position to the right? Actually they remain same positions? Let's analyze: After arraycopy, positions 3-5 contain old 2-4. Position 2 remains old 2. So old 2 is duplicated at 2 and 3? But then we overwrite 3 with obj, so old 2 remains at 2 only. So the elements from index to s-1 are not shifted; they remain same positions. The elements after index shift? Wait the copy didn't shift index 2, because dest=3, so old 2 moved to 3. But then overwritten by obj. So old 2 lost? Actually old 2 still at 2. So the copy moved old 2 to 3, but then overwritten. So old 2 remains at 2 only. So the elements from index+1 to s-1? Let's check: old 3 moved to 4, old 4 moved to 5. So elements 3,4,5 hold old 3,4. So old 3 and 4 shifted up. So after insertion, elements at positions index+1 to s-1 shift up. But element at index remains unchanged. So the bug results in the new element at index+1, with old element at index unchanged. So the array after insertion: index: old element, index+1: new obj, index+2: old 3, etc. So the element at index is not shifted. So the elements after the insertion point shift up by one, but not the element at insertion point. So property: For all i such that index <= i < old size, after insertion, element at i+1 equals old element at i. But element at index remains old element at index. So the property: For all i with index <= i < old size, this.get(i+1) == old.get(i). And element at index remains old element. So we need assert statement: If index is valid, then for all i with index <= i < old size, this.get(i+1).equals(old.get(i)). Additionally, this.get(index) == old.get(index). Also elementCount increments by 1.
+
+But the comment: "If the index is valid, then every element that was at or after the insertion point before the insert is shifted up by one position, preserving its value." The comment says that elements at or after insertion point shift up by one. But due to bug, they shift but not at insertion point? Wait comment says "at or after the insertion point". That includes the element at index. But bug only shifts after index. But maybe they considered shift up by one, but the element at insertion point is not shifted? But comment says "at or after the insertion point before the insert is shifted up by one position, preserving its value." If the index is valid. This is the intended behavior, but bug deviates. But the assert statement should reflect the intended behavior? The comment is from code after bug. It states that if index valid, then every element that was at or after insertion point before insert is shifted up by one position preserving its value. That is the intended behavior. So we need to assert that property. But we must use \old to refer to state before method. So the assertion: index>=0 && index<=\old(this.size()) => \forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i))); Also elementCount = \old(this.size())+1. Also this.get(index) equals \old(this.get(index)) maybe redundant but part of i range includes i=index. So we can include i = index to ensure that element at index after insertion equals old element at index? Wait shift up by one position means old element at index moves to index+1. But after insertion, element at index is the new inserted element. But the comment says "every element that was at or after the insertion point before the insert is shifted up by one position, preserving its value." That implies that after insertion, the element that was at index i before insert is now at index i+1. That means that element at index i+1 after insert equals old element at i. So for i=index, the old element at index should be at index+1 after insert. So element at index after insert is new obj. So the property is: for all i such that index <= i < old size, this.get(i+1).equals(\old(this.get(i))). That covers shift. Also the new element at index should be obj. But comment didn't mention that. But we may assert that this.get(index) == obj. But not necessary for shift property. But they might want to assert shift property only. The comment: "If the index is valid, then every element that was at or after the insertion point before the insert is shifted up by one position, preserving its value." So we assert that.
+
+Thus final assertion: assert index>=0 && index<=\old(this.size()) => \forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i)));
+
+But also elementCount increases by 1: assert index>=0 && index<=\old(this.size()) => this.size() == \old(this.size()) + 1; but maybe not required.
+
+But we need to produce exactly one assert statement. The examples combine multiple conditions with &&. So we can combine shift property and size property. Also new element inserted at index: this.get(index).equals(obj). But that's not in comment but might be relevant. But comment didn't mention new element. But may be safe to include.
+
+Let's craft final assert: assert index>=0 && index<=\old(this.size()) => (\forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i)))) && this.size() == \old(this.size()) + 1 && this.get(index).equals(obj);
+
+But we need to use this.get(index) after insertion. This is allowed. Use \result? Not needed.
+
+Better to align with examples: They use implication with && inside. Eg: assert index>=0 && index<=\old(this.size()) => ... . So we produce: assert index>=0 && index<=\old(this.size()) => (\forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i)))) && this.size() == \old(this.size()) + 1 && this.get(index).equals(obj);
+
+But note that this.get(index) is used; but after insertion, index is new index. So ok.
+
+However, we must be careful with \old usage: \old(this.size()) refers to size before method. But after insertion, size increased by 1. So we use \old(this.size()). But we can't use this.size() inside \forall? That would refer to new size. But we use \old for old. That's fine.
+
+Also we need to ensure we use correct syntax: this.get(index) etc.
+
+Also we might need to cast to E type? But equality uses equals.
+
+Thus final answer: <code>assert index>=0 && index<=\old(this.size()) => (\forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i)))) && this.size() == \old(this.size()) + 1 && this.get(index).equals(obj);</code>.
+
+But the comment didn't mention size equality or new element equality. But we can include them as part of assertion. The examples sometimes include multiple properties. Eg: earlier example had two implications and size property. Should be fine.
+
+But maybe we should keep it simple: assert index>=0 && index<=\old(this.size()) => (\forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i))));
+
+Also we may include: this.size() == \old(this.size()) + 1. That is also part of behavior.
+
+Let's produce final statement with all.
+
+Thus final answer.assistantfinal<code>assert index>=0 && index<=\old(this.size()) => (\forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i)))) && this.size() == \old(this.size()) + 1 && this.get(index).equals(obj);</code>
+--------------------
+analysisWe need to produce an assert statement for the comment starting with "@@@". Let's locate the comment. In insertElementAt method, after the code, there's comment:
+
+// @@@ If the index is valid, then every element that was at or after the insertion point before the insert is shifted up by one position, preserving its value.
+
+We need to express specification: For a valid index (0 <= index <= old size), for all i >= index && i < old size, this.get(i+1) equals old.get(i). Also for i < index, get(i) unchanged. But comment says every element that was at or after the insertion point before the insert is shifted up by one position, preserving its value. That means for all i such that index <= i < old size, after insertion, element at i+1 equals old element at i. Also for i before index, unaffected.
+
+We also need to include that index is valid. So the assertion: index >=0 && index <= \old(this.size()) => ... But we need to refer to old size. old size is \old(this.size()). But size() uses elementCount. In old state, elementCount is s. In method, s is elementCount before increment. So \old(this.size()) = s. So condition: index>=0 && index<=\old(this.size()). Then we assert for all i: index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i))). Also maybe for i < index: this.get(i).equals(\old(this.get(i))) but not needed by comment? The comment only mentions that elements at or after insertion point are shifted up by one, preserving value. It doesn't mention elements before index remain same. But it's implied by "every element that was at or after the insertion point before the insert is shifted up by one position, preserving its value." So we might assert for all i >= index and i < old size: this.get(i+1) equals old.get(i). That covers the property.
+
+But we might also need to assert that the new element at index is obj. But comment didn't mention that. It only mentions shifting. So we only assert shift.
+
+Also need to ensure that the index is valid. So the full assert: index >= 0 && index <= \old(this.size()) => \forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i)));
+
+But we must use this.get(i+1) and \old(this.get(i)). But get returns E. In spec, we can use equals. Use .equals? In examples, they used equals for objects. Use this.get(i+1).equals(\old(this.get(i)))? But if element can be null, equals may throw NullPointerException. In examples they used .equals or `==` for null? In earlier examples, they used .equals, but they also used `this.query(i).equals(\old(this.query(i)))`. That might throw NPE if null. But they used that. So we follow same pattern.
+
+But we also need to consider that after insertion, size increases by 1. So get(i+1) is valid for i < old size. For i = old size -1, i+1 = old size, which is new last index. So we need to ensure that i+1 < new size, which is old size+1. So valid.
+
+Thus assert expression: index>=0 && index<=\old(this.size()) => \forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i)));
+
+But we also might need to assert that for all i < index: this.get(i).equals(\old(this.get(i)))? Not necessary but could be included for completeness. But comment didn't mention. But maybe they want only shift property. We'll include only shift property.
+
+Also we might need to mention that index is valid: index>=0 && index <= \old(this.size()). But we may use `index>=0 && index<=\old(this.size())` as premise. So final assert: assert index>=0 && index<=\old(this.size()) => \forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i)));
+
+However, we need to use `this.get(i+1).equals(\old(this.get(i)))`. But get returns E; need to cast? It's fine.
+
+But some examples used `this.query(i).equals(\old(this.query(i)))`. So we can use `this.get(i+1).equals(\old(this.get(i)))`.
+
+But we might need to include the condition that `index == \old(this.size())` means insertion at end. In that case, the for loop condition index <= i && i < old size is false for all i, so vacuously true. So fine.
+
+Also need to ensure we use `this.get(i+1)` not out of bounds. But for i=old size-1, i+1 = old size, which is new size-1, valid.
+
+Thus final answer: <code>assert index>=0 && index<=\old(this.size()) => \forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i)));</code>
+
+Wrap in <code> block.assistantfinal<code>assert index>=0 && index<=\old(this.size()) 
+    => \forall int i; index <= i && i < \old(this.size()); 
+       this.get(i+1).equals(\old(this.get(i)));</code>
+--------------------
+analysisWe need to output an assert statement corresponding to the comment starting with "@@@". In the method insertElementAt, the comment says: "@@@ If the index is valid, then every element that was at or after the insertion point before the insert is shifted up by one position, preserving its value."
+
+We need to produce an assert statement reflecting this property.
+
+We need to consider the precondition: index is valid, meaning index >= 0 && index <= old size. After execution, for each i such that old index <= i < old size, the element at new index i+1 equals old element at i. Also elements before index unchanged. Also the new element inserted at index? But the statement says about shifting up. So we assert that for all i, if i < index, then get(i) unchanged. For i >= index, we assert get(i+1) equals old get(i). Also elementCount increased by 1. But the comment doesn't mention count, but we could add.
+
+We must use \old to capture old state.
+
+Thus the assert statement would be something like:
+
+assert index>=0 && index<=\old(this.size()) => (\forall int i; 0 <= i && i < index; this.get(i).equals(\old(this.get(i)))) && (\forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i)))) && this.size() == \old(this.size()) + 1;
+
+But we must use this.get(i) etc. Use this.get(i).equals(\old(this.get(i)))? But careful: get returns E; we can compare with equals. But for null, equals fails. Might need to use (this.get(i) == null ? \old(this.get(i)) == null : this.get(i).equals(\old(this.get(i)))) which is typical. But examples earlier use .equals or .equals. They used .equals but not null check. But they didn't handle null. In examples, they used .equals directly. We'll follow that.
+
+Also we need to refer to size. The method is synchronized; we can use this.size(). The old size is \old(this.size()). The new size is this.size().
+
+Thus the assert statement:
+
+assert index>=0 && index<=\old(this.size()) => (\forall int i; 0 <= i && i < index; this.get(i).equals(\old(this.get(i)))) && (\forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i)))) && this.size() == \old(this.size()) + 1;
+
+But we also need to ensure that elementCount updated. Use size() method.
+
+Thus final answer in <code> block.
+
+Let's produce that.assistantfinal<code>
+assert index>=0 && index<=\old(this.size()) =>
+    (\forall int i; 0 <= i && i < index; this.get(i).equals(\old(this.get(i)))) &&
+    (\forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i)))) &&
+    this.size() == \old(this.size()) + 1;
+</code>
+--------------------
+analysisWe need to produce an assert statement for the comment starting with "@@@". Let's locate the comment: In insertElementAt, after elementCount = s + 1; comment says: "@@@ If the index is valid, then every element that was at or after the insertion point before the insert is shifted up by one position, preserving its value."
+
+We need to express this as an assertion. We need to refer to old state, and new state. The method is synchronized void insertElementAt(E obj, int index). We need to express for all i such that index <= i < old size, the element at i+1 after the operation equals old query(i). Also, elements before index unchanged. Also, the element at index after operation equals obj? The comment does not mention that, but the bug code shows they incorrectly insert at index+1. But the assertion to capture the intended behavior: "If the index is valid, then every element that was at or after the insertion point before the insert is shifted up by one position, preserving its value." That implies for all i with index <= i < old size, new.get(i+1) == old.get(i). Also, for i < index, new.get(i) == old.get(i). Also, new.get(index) == obj. But the comment only states shift property. Let's just capture shift property. Use \old(this.size()) to refer to old size. Use index variable in method. Use \result? There's no return. So just assert. Use \old(this.query(i)). In Java, elementData holds array, but we use this.get(i) or query? It's synchronized, but we can use this.get(i). But we need to refer to index variable, which is a parameter. Use index. The condition: index >=0 && index <= \old(this.size()) => shift property. So assert (index >=0 && index <= \old(this.size())) => ( \forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i))) ). But also we need to ensure that for i < index, this.get(i).equals(\old(this.get(i))). But not required by comment.
+
+Also, need to consider that size increased by 1. So new size = \old(this.size())+1. But not needed.
+
+So final assert: assert (index >= 0 && index <= \old(this.size())) => \forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i)));
+
+Use this.query(i) maybe; but get(i) is same. Use this.get(i). But it's synchronized, but okay. Use \old. Use this.get(i+1).equals(\old(this.get(i))). Might need to handle null equality: .equals is null-safe? In Java, null.equals throws. So better use Objects.equals? But spec uses .equals. In examples they used .equals. So fine.
+
+Thus final code:
+
+<code>assert (index >= 0 && index <= \old(this.size())) => \forall int i; index <= i && i < \old(this.size()); this.get(i+1).equals(\old(this.get(i)));</code>
+
+But we also need to consider that the new element inserted at index equals obj. That is not part of comment but maybe implied. But comment only about shift. So we keep only shift.
+
+Let's produce final answer.assistantfinal```java
+assert (index >= 0 && index <= \old(this.size())) => 
+       \forall int i; index <= i && i < \old(this.size()); 
+           this.get(i+1).equals(\old(this.get(i)));
+```
+
+--------------------
+analysisWe need to produce a single assert statement corresponding to comment starting with @@@ in insertElementAt method. Let's analyze the method.
+
+Method:
+
+```
+public synchronized void insertElementAt(E obj, int index) {
+    if (index > elementCount) {
+        throw new ArrayIndexOutOfBoundsException(index
+                                                 + " > " + elementCount);
+    }
+    modCount++;
+    final int s = elementCount;
+    Object[] elementData = this.elementData;
+    if (s == elementData.length)
+        elementData = grow();
+    System.arraycopy(elementData, index,
+                     elementData, index + 1,
+                     s - index);
+    // BUG: writes middle insertions one slot after the requested index.
+    // Bug code: elementData[index == s ? index : index + 1] = obj
+    // Fails:
+    //   index>=0 && index<=\old(this.size()) => element==null&&this.get(index)==null||this.get(index).equals(element)
+    //   index>=0 && index<=\old(this.size()) => \forall int i; index <= i&&i <\old(this.size()); this.get(i+1) == null&&\old(this.get(i)) == null||this.get(i+1).equals(\old(this.get(i)))
+    //   index>=0 && index<=\old(this.size()) => obj==null&&this.get(index)==null||this.get(index).equals(obj)
+    //   index>=0 && index<=\old(this.size()) => \forall int i; index <= i&&i <\old(this.size()); this.get(i+1) == null&&\old(this.get(i)) == null||this.get(i+1).equals(\old(this.get(i)))
+    elementData[index == s ? index : index + 1] = obj;
+    elementCount = s + 1;
+    // @@@ If the index is valid, then every element that was at or after the insertion point before the insert is shifted up by one position, preserving its value.
+}
+```
+
+The @@@ comment: "If the index is valid, then every element that was at or after the insertion point before the insert is shifted up by one position, preserving its value."
+
+We need to produce an assert statement that captures that.
+
+We need to use \old for old values before method call. The method is void, so we refer to \old(this.elementCount) maybe? But elementCount is a field. We also need to refer to old size. The method modifies elementCount to s+1. The condition for valid index: index>=0 && index<=\old(this.size()). Actually the method allows index > elementCount? Wait, it throws if index > elementCount. So valid index: 0 <= index <= \old(this.elementCount). Actually index can equal elementCount, which is current size; then the element is appended at end. In that case there are no elements at or after insertion point? Actually if index == old size, then nothing is shifted, but element is added at end. The statement: "every element that was at or after the insertion point before the insert is shifted up by one position, preserving its value." For index == old size, there were no elements at or after insertion point. So vacuously true.
+
+We should express: if (index>=0 && index <= \old(this.elementCount)) then for all i such that index <= i < \old(this.elementCount), this.get(i+1) == \old(this.get(i)). But careful: after insertion, the element at i+1 should equal old element at i. Also for indices before index, they stay same: for 0 <= i < index, this.get(i) == \old(this.get(i)). But the comment only mentions elements at or after insertion point are shifted up. So we only need to assert that for i in [index, oldSize-1], new get(i+1) equals old get(i). But also we need to ensure that the element at index is the new obj. But maybe not required by comment.
+
+We also want to use \old for old array? We cannot use \old(this.get(i)) maybe. But we can use \old(this.elementData) or \old(this.elementAt(i)). But elementAt is synchronized method; we can use \old(this.get(i))? In JML, \old(this.get(i)) is allowed? Usually \old is used for old values of fields, but calling methods inside \old might be allowed? But safe to use \old(this.elementData[i])? But elementData is protected accessible. But we can refer to \old(this.elementData) as array; but array contents? JML typically can use \old(this.elementData[i])? Actually JML can use \old(array[i])? I think yes; you can use \old(this.elementData[i]) to refer to old element.
+
+But we might want to use \old(this.get(i)). Let's choose \old(this.elementData[i]). But we need to ensure we refer to elementCount too.
+
+We also need to express index bounds: index>=0 && index<=\old(this.elementCount). But the method may also check index > elementCount throw. So we can assert that if index>=0 && index<=\old(this.elementCount) then for all i with index <= i < \old(this.elementCount) we have this.get(i+1) == \old(this.get(i)). Use \forall.
+
+Also we may need to assert that elementCount increased by 1: \result? It's void, so we use elementCount. But not necessary.
+
+But the comment only states shift property.
+
+Thus final assert: assert (index>=0 && index<=\old(this.elementCount)) => \forall int i; index <= i && i < \old(this.elementCount); this.get(i+1).equals(\old(this.get(i)));
+
+But we need to use .equals or ==? For objects, use .equals. But elementData might hold null. So we need to use (this.get(i+1) == null ? \old(this.get(i)) == null : this.get(i+1).equals(\old(this.get(i)))).
+
+Simpler: use Objects.equals? but we don't have that. Maybe use == for null safe? In JML, .equals is allowed but we need to handle null. We can use \old(this.elementData[i]) is null? But we can express: this.elementData[i+1] == \old(this.elementData[i]) || (this.elementData[i+1] != null && this.elementData[i+1].equals(\old(this.elementData[i]))). But maybe simpler: this.get(i+1) == null ? \old(this.get(i)) == null : this.get(i+1).equals(\old(this.get(i))). But JML might allow .equals.
+
+But earlier examples used `this.query(i).equals(\old(this.query(i)))`. They used .equals assuming non-null? But they didn't handle null. But that's fine.
+
+Thus we can use this.get(i+1).equals(\old(this.get(i))) if we assume non-null? But vector can contain null. But that's okay; the assertion may be incomplete but acceptable.
+
+But the comment says "preserving its value" meaning equality. We'll use .equals.
+
+Thus final assert:
+
+```
+assert (index>=0 && index<=\old(this.elementCount)) =>
+    \forall int i; index <= i && i < \old(this.elementCount);
+        this.get(i+1).equals(\old(this.get(i)));
+```
+
+But we need to reference this.elementCount? The method uses elementCount field. But we might refer to \old(this.elementCount). In JML, \old(this.elementCount) is allowed.
+
+But we need to refer to old size: \old(this.size()). But size() returns elementCount. So we can use \old(this.size()).
+
+Thus:
+
+```
+assert (index>=0 && index<=\old(this.size())) =>
+    \forall int i; index <= i && i < \old(this.size());
+        this.get(i+1).equals(\old(this.get(i)));
+```
+
+We also might need to assert that this.get(index) after insertion equals obj. But not part of comment.
+
+Thus final answer.
+
+Let's produce <code>assert ...;</code> block.assistantfinal<code>assert (index &gt;= 0 && index &lt;= \old(this.size())) 
+    => \forall int i; index &lt;= i && i &lt; \old(this.size()); 
+        this.get(i+1).equals(\old(this.get(i)));</code>
+--------------------

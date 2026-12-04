@@ -1,0 +1,259 @@
+analysisWe need to produce a single assert statement corresponding to comment starting with "@@@". The comment is inside poll() method: 
+"// @@@ If the queue is still non-empty after polling, then the new head is greater than or equal to the old head according to the queue's ordering."
+
+We need to express this property in JML-like assert. We need to refer to old state before operation: old head is result? Actually result is old head. After poll, if queue still non-empty (size>0), then new head >= old head. The ordering is comparator or natural ordering. We need to express comparison: new head >= old head.
+
+We need to refer to old result, but after poll, result is returned old head. After poll, new head is queue[0] after removal. That is the element at index 0 after poll. But we don't have direct method to query, but we can use this.get(0) maybe? There is a get(int index) method defined. So new head after poll is this.get(0). But note that size may have changed. We need to assert that if new size >0 then comparator(newHead, oldHead) >= 0 or natural ordering.
+
+In Java, comparator compare returns negative if first less than second. For natural ordering, compareTo. So "greater than or equal to" means compare >=0. For comparator: cmp.compare(newHead, oldHead) >= 0. For natural: ((Comparable<E>)newHead).compareTo(oldHead) >=0.
+
+We need to express in combined way: if comparator != null: cmp.compare(newHead, oldHead) >= 0; else: ((Comparable<E>) newHead).compareTo(oldHead) >=0.
+
+Also need to handle if new head is null? But after poll, if queue still non-empty, new head cannot be null because we removed only first element and did sift down. But maybe after poll, size==0, we skip. So we assert only when size>0.
+
+We also need to refer to old state: old size? old head is result. After poll, size decreased by 1 if result != null. But we can use this.size() after poll. But there is size field. But we can use this.size() or this.size method. In code, size field is accessible. So after poll, this.size > 0.
+
+We need to use old(this.size) maybe? But we just need condition after poll: this.size > 0 => new head >= old head. But we also need to ensure we refer to old head: \old(result). But result is declared inside method. We can refer to \old(result). But result is local variable. In JML, we can refer to old value of local variable? The formalism: \old(result) refers to value of local variable result before method body? Might be allowed. But we can use \old(result). But result is defined as E result; inside if. But we can refer to \old(result) after method body? Possibly. But we can use \old(this.get(0))? No.
+
+Better: store old head in variable before removal? In code, result is assigned as (E) ((es = queue)[0]) which is old head. So after poll, we can refer to \old(result). So assert: this.size() > 0 => (comparator == null ? ((Comparable<E>) this.get(0)).compareTo(\old(result)) >= 0 : comparator.compare(this.get(0), \old(result)) >= 0).
+
+But we need to refer to comparator field: this.comparator. In code, comparator is a field. So we can use this.comparator.
+
+JML syntax: \result is return value. But we want to assert after poll, not about return. But we can use \result? The method returns E result. But we want to assert property about new head. But we can use \result? No.
+
+We can express: assert this.size()>0 => ... . But we need to refer to old head: \old(result). We also need to refer to this.comparator.
+
+Let's produce:
+
+<code>assert this.size()>0 => (this.comparator==null ? ((Comparable<E>)this.get(0)).compareTo(\old(result)) >= 0 : this.comparator.compare(this.get(0), \old(result)) >= 0);</code>
+
+But we might need to refer to this.get(0) after poll. But get method might throw? But queue non-empty ensures index 0 valid.
+
+Also we might need to use \old(this.size) to check if size>0 after poll. But we can just use this.size()>0.
+
+Also we might need to ensure result != null? But if queue empty initially, result will be null, and we won't poll. In code, if result != null, we modify. If result is null, nothing changes. So after poll, if queue still non-empty, that implies result != null. So we don't need to check null.
+
+Thus final assert statement as above.
+
+Let's produce final answer.assistantfinal```java
+assert this.size() > 0
+    => (this.comparator == null
+            ? ((Comparable<E>) this.get(0)).compareTo(\old(result)) >= 0
+            : this.comparator.compare(this.get(0), \old(result)) >= 0);
+```
+
+--------------------
+analysisWe need to produce an assert statement corresponding to the comment inside poll method. The comment: 
+// @@@ If the queue is still non-empty after polling, then the new head is greater than or equal to the old head according to the queue's ordering.
+
+We need to express that if after poll, size > 0 (i.e., queue still non-empty), then the new head element >= old head element according to ordering.
+
+We need to refer to old head before poll: old head is result? Wait result is the popped element: result = (E) ((es = queue)[0]). So old head is result. After poll, if size > 0, the new head is queue[0] after removal and siftDown. That new head is es[0] after modifications. In code, after removal, they set es[n] = null; then if n > 0, they siftDown to restore heap property. After that, es[0] is new head.
+
+Thus assertion: if size > 0 then compare old head and new head: new head >= old head according to ordering. In Java, comparator or natural ordering. Use comparator or compareTo.
+
+We need to express ordering: if comparator != null, then comparator.compare(newHead, oldHead) >= 0. else ((Comparable<E>)newHead).compareTo(oldHead) >= 0.
+
+But we can use method comparator(). But we don't have a method to compare two elements? We can use this.comparator() or comparator field? The field comparator is private final, but accessible in same class. In specification we can refer to this.comparator() maybe. But we can use the field comparator? Usually in JML, you can refer to comparator variable. But maybe use this.comparator() method.
+
+But we need to express ordering generically: we can write:
+
+assert (size > 0) => (comparator == null ? ((Comparable<E>)this.peek()).compareTo(result) >= 0 : comparator.compare(this.peek(), result) >= 0);
+
+But peek() returns the current head after poll. However peek() method may have similar code but may rely on size. After poll, peek() will return es[0] if size > 0 else null. So we can use this.peek() as new head.
+
+But we have to use \result? Wait \result refers to return value of poll. That is result. But we need old head. Old head is \result. New head is this.peek() after poll. But \result is old head. So if size > 0 then ordering holds.
+
+But we need to refer to size after poll: size is field. We can use this.size() or size variable. But in specification, we might use this.size() method. That returns size after poll.
+
+Thus assertion: assert this.size() > 0 => (comparator == null ? ((Comparable<E>)this.peek()).compareTo(\result) >= 0 : comparator.compare(this.peek(), \result) >= 0);
+
+But we need to use \result? In JML, \result refers to return value. So we can use \result.
+
+But we need to be careful: this.peek() returns after poll. It might be null if size==0. But we guard with size > 0.
+
+Thus final assert:
+
+assert this.size() > 0 => (comparator == null ? ((Comparable<E>)this.peek()).compareTo(\result) >= 0 : comparator.compare(this.peek(), \result) >= 0);
+
+However we might refer to comparator field directly: comparator is private final. But we can refer to this.comparator() maybe. But the code has method comparator() that returns comparator. So use this.comparator().
+
+So final assert:
+
+assert this.size() > 0 => (this.comparator() == null ? ((Comparable<E>)this.peek()).compareTo(\result) >= 0 : this.comparator().compare(this.peek(), \result) >= 0);
+
+But we need to ensure type cast: Comparable<E> cast. That is fine.
+
+Thus output the assert statement.
+
+But check: the comment says new head is greater than or equal to old head according to queue's ordering. That means new head >= old head. In natural ordering, compareTo >=0. In comparator, comparator.compare(newHead, oldHead) >= 0.
+
+Thus final.
+
+Wrap in <code> block.assistantfinal<code>assert this.size() > 0
+    => (this.comparator() == null
+        ? ((Comparable&lt;E&gt;)this.peek()).compareTo(\result) >= 0
+        : this.comparator().compare(this.peek(), \result) >= 0);</code>
+--------------------
+analysisWe need to parse the code and find the comment that starts with "@@@". It's in the poll() method. The comment: 
+// @@@ If the queue is still non-empty after polling, then the new head is greater than or equal to the old head according to the queue's ordering.
+
+We need to produce an assert statement that matches that natural language assertion. The statement should refer to the old state and new state. In the method poll(), after removal, they compute result = queue[0] before removal. Then if result != null, they remove last element and sift down. They return result. After poll, we need to assert if queue is still non-empty after polling, then new head >= old head according to ordering.
+
+We need to express that: If after poll, size > 0, then the new head (queue[0]) is >= old head (result) according to ordering. But ordering is comparator or natural ordering. We can express as: if (!\old(this.isEmpty()))? Wait old state: before poll, old size > 0 because result != null. But after poll, if size > 0, then new head >= old head. So we need to refer to old result, old ordering. Use \old(this.peek())? But this.peek() after poll returns new head. Actually after poll, this.peek() returns new head. But we need to compare new head and old head. We can use \old(this.size())? The old head is the element returned by result. We can refer to \old(this.peek())? But peek() after poll will give new head. So we need old head: that's the element returned by poll, which is stored in result. We can't refer to result directly? We can use \old(this.contains(result))? But we need the value. We can use \old(this.get(0))? But before poll, get(0) returns old head. But after poll, get(0) returns new head. So we can express: if (this.size() > 0) then order(oldHead, newHead) >= 0. The ordering: if comparator == null, natural ordering: oldHead.compareTo(newHead) <= 0? Wait "new head is greater than or equal to the old head according to the queue's ordering." In a priority queue, ordering is such that head is the least element. So new head >= old head means old head <= new head. So we need to assert that oldHead <= newHead under comparator or natural ordering.
+
+So we need to express: if (this.size() > 0) => order(oldHead, newHead) <= 0? Wait we want newHead >= oldHead. That means oldHead <= newHead. So we need to assert: comparator == null => ((Comparable)oldHead).compareTo(newHead) <= 0, else comparator.compare(oldHead, newHead) <= 0. But we don't know comparator type. We can use \old(this.comparator())? But comparator can be null. We can refer to \old(this.comparator())? But that might be null. In JML, we can use \old(this.comparator())? It's a method. But we can use \old(comparator) field? But comparator is private final. We can refer to \old(this.comparator())? But this.comparator() returns comparator. But after poll, comparator hasn't changed. So we can use comparator. But we need to refer to ordering function. Might need to use \old(this.comparator())? But we can just use comparator directly. But the spec might need to refer to \old(this.comparator())? But if comparator is null, natural ordering. So we can express with if (comparator == null) ? ((Comparable)oldHead).compareTo(newHead) <= 0 : comparator.compare(oldHead, newHead) <= 0.
+
+But JML may not support ternary? We can use implication: (comparator == null) => ((Comparable)oldHead).compareTo(newHead) <= 0; and (comparator != null) => comparator.compare(oldHead, newHead) <= 0.
+
+But we need oldHead and newHead. oldHead is \old(this.get(0))? But after poll, get(0) is new head. So old head before poll is \old(this.get(0)). But we also have result variable. But we can refer to \old(this.get(0)). That is the element that was at head before poll. But after poll, size may have decreased. But we want to assert if size > 0 after poll. So condition: this.size() > 0 => something.
+
+Thus final assert: assert this.size() > 0 => ((comparator == null) => ((Comparable) \old(this.get(0))).compareTo(this.get(0)) <= 0) && (comparator != null => comparator.compare(\old(this.get(0)), this.get(0)) <= 0).
+
+But we need to combine with implication: if this.size() > 0 then (comparator == null => oldHead <= newHead) && (comparator != null => oldHead <= newHead). But we need to use implies correctly: this.size() > 0 => ((comparator == null => ... ) && (comparator != null => ...)). Or we can use this.size() > 0 => ((comparator == null && ((Comparable) \old(this.get(0))).compareTo(this.get(0)) <= 0) || (comparator != null && comparator.compare(\old(this.get(0)), this.get(0)) <= 0)). But we can keep separate.
+
+We might need to use \old(this.size())? But we only care after poll. Actually we want to assert only when after poll queue still non-empty. So if this.size() > 0. That ensures new head exists. Then new head >= old head.
+
+Probably simpler: assert this.size() > 0 => ((comparator == null ? ((Comparable) \old(this.get(0))).compareTo(this.get(0)) <= 0 : comparator.compare(\old(this.get(0)), this.get(0)) <= 0));
+
+But JML may not support ternary. We can use implies: assert this.size() > 0 => ((comparator == null) => ((Comparable) \old(this.get(0))).compareTo(this.get(0)) <= 0) && ((comparator != null) => comparator.compare(\old(this.get(0)), this.get(0)) <= 0);
+
+But we need to ensure that both implications hold. So final assert: assert this.size() > 0 => ((comparator == null && ((Comparable) \old(this.get(0))).compareTo(this.get(0)) <= 0) || (comparator != null && comparator.compare(\old(this.get(0)), this.get(0)) <= 0));
+
+But we can use implication: assert this.size() > 0 => ((comparator == null => ((Comparable) \old(this.get(0))).compareTo(this.get(0)) <= 0) && (comparator != null => comparator.compare(\old(this.get(0)), this.get(0)) <= 0));
+
+But we need to use && between implications? Actually we want: if comparator == null, then ...; if comparator != null, then ...; but if comparator is null, the second implication is vacuously true. So we can combine with &&. So final assert: assert this.size() > 0 => ((comparator == null => ((Comparable) \old(this.get(0))).compareTo(this.get(0)) <= 0) && (comparator != null => comparator.compare(\old(this.get(0)), this.get(0)) <= 0));
+
+But we also need to consider that oldHead might be null? But oldHead is the element removed; poll only returns null if queue empty. So oldHead is non-null. So cast to Comparable, but only if comparator null. But we can assume E extends Comparable? Not necessarily. But natural ordering requires elements to be Comparable. So cast is safe. But spec might not require cast. But we can use \old((Comparable<E>) \old(this.get(0)))? But we can't cast in JML? But we can write ((Comparable) \old(this.get(0)))? We'll keep.
+
+Thus final assert statement: assert this.size() > 0 => ((comparator == null => ((Comparable) \old(this.get(0))).compareTo(this.get(0)) <= 0) && (comparator != null => comparator.compare(\old(this.get(0)), this.get(0)) <= 0));
+
+But maybe we need to refer to this.comparator()? But we can use comparator field. But it's private final. But we can access it in assert? Usually you can refer to fields. So use comparator.
+
+But we need to reference this.get(0) after poll; that's new head. So we use this.get(0). But get(0) may throw if empty. But we only assert when size()>0.
+
+Thus final answer.
+
+Let's output in <code> block.assistantfinal```java
+assert this.size() > 0 => ((comparator == null => 
+        ((Comparable) \old(this.get(0))).compareTo(this.get(0)) <= 0) &&
+        (comparator != null => 
+        comparator.compare(\old(this.get(0)), this.get(0)) <= 0));
+```
+
+--------------------
+analysisWe need to read the code and find the comment that starts with "@@@". It's in method poll:
+
+```java
+    public E poll() {
+        ...
+        return result;
+        // @@@ If the queue is still non-empty after polling, then the new head is greater than or equal to the old head according to the queue's ordering.
+    }
+```
+
+We need to produce an assert statement reflecting that natural language assertion. We must use \old for old expressions. The assertion: If the queue is still non-empty after polling, then the new head is greater than or equal to the old head according to the queue's ordering.
+
+We need to refer to the head before and after. The head before polling is the old value at index 0. The head after polling is the new value at index 0 if size > 0. So we need to assert: if size > 0 after poll (i.e., this.size() > 0) then the ordering comparison of new head and old head: old head <= new head (since queue ordering: for each node, parent <= children; head is min). So new head >= old head.
+
+We use comparator or natural ordering. But we can use method comparator, or we can use compareTo. But we need to express generically: using comparator if present, else natural ordering. In Java generics, we can express as: if comparator != null, comparator.compare(oldHead, newHead) <= 0; else ((Comparable<E>)oldHead).compareTo(newHead) <= 0.
+
+But in specification, we may refer to method compare, but easier is to use \old(this.peek()) and this.peek() after poll? Wait after poll, peek() would return new head. But after poll, size may be zero, then peek() returns null. The assertion condition: if size > 0 after poll, i.e., this.size() > 0, then peek() is not null. So we assert: if this.size() > 0 => comparator.compare(\old(this.peek()), this.peek()) <= 0.
+
+But need to consider that before poll, peek() is the old head. After poll, peek() returns new head. So we can use \old(this.peek()). But careful: \old(this.peek()) is the value before the method call. But after poll, peek() might modify state; but peek() just returns queue[0] without modifying. So \old(this.peek()) is old head. Good.
+
+Thus assertion: if this.size() > 0 then (comparator==null ? ((Comparable<E>)\old(this.peek())).compareTo(this.peek()) <= 0 : comparator.compare(\old(this.peek()), this.peek()) <= 0).
+
+But we need to use syntax allowed: we can use conditional expression? In JML, we can use this.comparator()? But we can use this.comparator != null. In the code, comparator is a field. We can refer to comparator. But in specification, we might refer to comparator() method. But it's simpler: use comparator != null.
+
+So final assert:
+
+assert this.size() > 0 => (this.comparator == null ? ((Comparable<E>)\old(this.peek())).compareTo(this.peek()) <= 0 : this.comparator.compare(\old(this.peek()), this.peek()) <= 0);
+
+But we need to cast old peek to Comparable<E>. But maybe we can use (\old(this.peek()) instanceof Comparable) but we assume natural ordering.
+
+However, specification may not require casting. We can just express using comparator: if comparator == null then we can use ((Comparable<E>)\old(this.peek())).compareTo(this.peek()) <= 0. But JML may not accept cast.
+
+Alternatively, we can express using comparator: if comparator != null, comparator.compare(\old(this.peek()), this.peek()) <= 0; else ((Comparable<E>)\old(this.peek())).compareTo(this.peek()) <= 0.
+
+We need to output one assert statement. So final code:
+
+<code>assert this.size() > 0 => (this.comparator == null ? ((Comparable<E>)\old(this.peek())).compareTo(this.peek()) <= 0 : this.comparator.compare(\old(this.peek()), this.peek()) <= 0);</code>
+
+We must ensure the syntax uses \old correctly: \old(this.peek()).
+
+But we need to refer to old peek before poll; \old(this.peek()) is correct.
+
+Thus final answer.assistantfinal<code>assert this.size() > 0
+       => (this.comparator == null
+           ? ((Comparable<E>)\old(this.peek())).compareTo(this.peek()) <= 0
+           : this.comparator.compare(\old(this.peek()), this.peek()) <= 0);</code>
+--------------------
+analysisWe need to read the code, find the comment with "@@@". It's in the poll() method:
+
+```
+return result;
+        // @@@ If the queue is still non-empty after polling, then the new head is greater than or equal to the old head according to the queue's ordering.
+```
+
+We need to produce an assert statement reflecting that.
+
+We need to express: if after polling, the queue is still non-empty (size > 0 after poll), then the new head (queue[0]) is greater than or equal to the old head according to ordering. The old head is the element returned by poll (result). The new head is the element at queue[0] after poll, which is es[0] after the code? Wait, the code: result = es[0]; then if result != null, we set n = --size; x = es[n]; es[n] = null; if n > 0, we do siftDown... which will move x to correct position, and the root (index 0) will be updated accordingly. After that, the method returns result. The new head is es[0] after the method returns. So we need to assert that if size > 0 after poll, then comparator comparison of new head vs old head >= 0 (meaning new head >= old head). But we need to express in terms of comparator or natural ordering. The class uses comparator if not null; else natural ordering. So we need to express: if size>0, then compare old result with new head using comparator or natural ordering.
+
+The old head is \old(result). However, result is a local variable; can't use \old(result) because result is local; but we can capture old head with \old(this.peek())? But after poll, peek() would give new head. But we need old head; we can use \old(this.peek())? Wait, \old(this.peek()) refers to the state before method execution, so it would be old head. But after poll, peek() returns new head. But we need to refer to old head: \old(this.peek()). However, we don't have a method peek() defined? There is a public E peek() method earlier. Yes, peek() returns the element at head of queue without removing. So \old(this.peek()) is old head. But after poll, this.peek() is new head. But we need to refer to new head: this.peek() after poll. But inside the assert, we can use \result? Actually, \result is the returned value of poll, which is old head. Wait, poll returns result (old head). So \result is old head. But we need new head. That's this.peek() after poll. So we can use this.peek(). But we need to compare new head against old head. According to ordering: new head >= old head. But ordering uses comparator or natural ordering. So we need something like:
+
+```
+assert size > 0 => (comparator==null ? ((Comparable<E>) this.peek()).compareTo(\result) >= 0
+                                         : comparator.compare(this.peek(), \result) >= 0);
+```
+
+But we don't have direct access to comparator? It's a field 'comparator'. In the class, comparator is private final Comparator<? super E> comparator; but we can refer to it as this.comparator? Yes, it's a private field, but we can refer to it in the same class. In assert, we can use this.comparator. But we need to consider null case. Use \old? We need to refer to the comparator before modification? But comparator doesn't change. So we can use this.comparator. The ordering is defined by comparator if not null else natural ordering. So we should express: if this.comparator == null, then ((Comparable<E>)this.peek()).compareTo(\result) >= 0, else this.comparator.compare(this.peek(), \result) >= 0.
+
+But we also need to ensure that new head is not null? If size>0, peek() returns non-null. So we can just express. But we need to use \result for old head. However, we also need to ensure that result != null? The comment says "If the queue is still non-empty after polling, then the new head is greater than or equal to the old head according to the queue's ordering." That implies result is not null (since only if queue was non-empty before poll). But we can just assert: size > 0 => ... but result might be null if queue was empty originally. But if queue was empty, size == 0, so size>0 false. So it's fine.
+
+But we need to refer to size after poll. In assert, size refers to current size? The field 'size' is updated in poll. So we can use size. So final assert:
+
+```
+assert size > 0 => 
+    (comparator == null ? 
+        ((Comparable<E>)this.peek()).compareTo(\result) >= 0
+        : comparator.compare(this.peek(), \result) >= 0);
+```
+
+But we need to use this.comparator? Let's use comparator. It's accessible. So final Java assert statement:
+
+```
+assert size > 0 => (comparator == null ?
+    ((Comparable<E>)this.peek()).compareTo(\result) >= 0
+    : comparator.compare(this.peek(), \result) >= 0);
+```
+
+But we must use \result variable. But \result refers to returned value of poll, which is old head. That is correct. But we need to cast to Comparable<E>. But we can use \old(this.peek())? But \old(this.peek()) refers to old head before method call. But \result is also old head. But we need new head: this.peek(). So we compare this.peek() to \result. Good.
+
+But we need to consider that after poll, if size>0, this.peek() returns new head. So we need to assert new head >= old head. So correct.
+
+Thus final assertion:
+
+```
+assert size > 0 => (comparator == null ?
+    ((Comparable<E>)this.peek()).compareTo(\result) >= 0
+    : comparator.compare(this.peek(), \result) >= 0);
+```
+
+But we also need to ensure that comparator is not null; but we handle with ternary. The cast to Comparable<E> may produce unchecked cast. But it's okay.
+
+Alternatively, we could use \old(this.peek()) instead of \result. But \old(this.peek()) is old head, but we also need result. But result is old head. So both are same. But using \result is simpler.
+
+But we must note that \result is the return value. In assert, we can use \result. So final code.
+
+But need to ensure parentheses: assert size > 0 => (comparator == null ? ((Comparable<E>)this.peek()).compareTo(\result) >= 0 : comparator.compare(this.peek(), \result) >= 0);
+
+But we might need to use \old(this.peek())? But \result is more accurate. Let's use \result.
+
+Thus final answer.assistantfinal```java
+assert size > 0 => (comparator == null ?
+    ((Comparable<E>)this.peek()).compareTo(\result) >= 0
+    : comparator.compare(this.peek(), \result) >= 0);
+```
+
+--------------------

@@ -18,6 +18,8 @@ if __name__ == "__main__":
     parser.add_argument("--write", default=False, action="store_true")
     parser.add_argument("--resume", action="store_true", help="Skip complete saved generations")
     parser.add_argument("--max-tokens", type=int, default=1024)
+    parser.add_argument("--omit-target-implementation", action="store_true",
+                        help="Generation ablation: hide only the target method body; preserve NL, signature, examples and checker inputs")
     parser.add_argument("--completion-marker", action="store_true", help="Emit a flushed marker before model teardown")
     args = parser.parse_args()
 
@@ -28,6 +30,8 @@ if __name__ == "__main__":
         mpath = modelpaths[mkey]
         mname = mpath.split("/")[-1]
         params = "-".join([args.prompt, str(args.temp), str(args.onemsg)]) # add temp, generation method etc here
+        if args.omit_target_implementation:
+            params += "-no-target-implementation"
         dirname = args.resultdir + "/" + mname + "/" + params
         assert mname and params
 
@@ -52,7 +56,8 @@ if __name__ == "__main__":
 
             langid = f.split('.')[-2]
 
-            prompt = transform(mkey, args.prompt, tokenizer, code, langid, args.onemsg)
+            prompt = transform(mkey, args.prompt, tokenizer, code, langid, args.onemsg,
+                               omit_target_body=args.omit_target_implementation)
 
             allrspnse, allasrts = "", ""
             logprob_scores = []

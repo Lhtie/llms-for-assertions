@@ -7,7 +7,11 @@ import os
 from pathlib import Path
 import re
 import sys
+import subprocess
 import tempfile
+import time
+import io
+from contextlib import redirect_stdout, redirect_stderr
 from types import SimpleNamespace
 
 
@@ -24,7 +28,8 @@ if not os.environ.get("CHECKER_TMP_DIR"):
     _checker_tmp = tempfile.TemporaryDirectory(prefix="fun2spec-checker-")
     os.environ["CHECKER_TMP_DIR"] = _checker_tmp.name
 
-from checkers import compilechecker, fuzzchecker, nullchecker
+from checkers import compilechecker, fuzzchecker
+from codehelper.javahelper import javahelper
 from llm import load_model, modelpaths, run_model
 from utils.problemreader import read_problem
 from utils.sourcepaths import source_directory
@@ -32,27 +37,25 @@ from utils.onedown import closing_paren, get_funcs
 
 
 DELIMITER = "-" * 20
+IMPLEMENTATION_VERSION = 2
 
 
-FUN2SPEC_PROMPT = r'''As an expert language model trained in understanding code, your task is to generate a postcondition (POST) for the provided Java method.
+FUN2SPEC_PROMPT = r'''Generate one Java postcondition for the TARGET REQUIREMENT below, using the method and public API as context. This is an adaptation of Fun2Spec's generate, translate, compile, test, and refine workflow to NL assertion tasks.
 
-A postcondition is a predicate wrapped in POST(any_predicate) that represents a condition guaranteed to be true after the method returns.
+TARGET REQUIREMENT (the // @@@ annotation):
+{requirement}
 
-Follow these rules to construct the postcondition:
-1. Syntax: Wrap the postcondition in POST(any_predicate).
-2. Implications: Use the symbol "=>" for logical implication. For example, condition1 => condition2 indicates that if condition1 is true, then condition2 must also be true.
-3. Logical operators: You may use "&&" (logical AND) and "||" (logical OR) to combine multiple conditions within a single predicate. condition1 && condition2 indicates that both conditions must be true. condition1 || condition2 indicates that at least one of the conditions must be true.
-4. Quantifiers: You may use the Java specification quantifier \forall to express universally quantified conditions, in the form \forall int i; range_condition; predicate. All values of i satisfying range_condition must satisfy predicate.
-5. All predicates used in the postcondition should be valid expressions in the provided Java method's context and valid in this project's assertion syntax. The checker will parse and compile them.
-6. Valid method names and state: Use only public methods and fields that an external Java test can access. Do not refer to private or package-private implementation fields or helper methods. Do not invent hypothetical method names; instead, give a simpler postcondition.
-7. Naming results: {result_instruction} Use \old(expression) for a value from before the method executes.
-8. Trivial postcondition: If no specific predicates must hold for the method, return the trivial postcondition POST(true).
-9. Single postcondition: Return only one postcondition for the method.
-10. Use names and qualifications as they appear in the Java code.
+Rules:
+1. Return only POST(predicate). Express exactly this requirement, not a complete specification of the method. Do not add unrelated size, ordering, return-value, or frame conditions.
+2. Use public observers and fields only. Qualify receiver calls explicitly: this.size(), this.contains(x), etc. No private implementation state or invented helpers. Do not mutate state in a predicate.
+3. {result_instruction} Use \old(expression) only for pre-call values. Never put \result inside \old: the return value does not exist before the call. Do not use \old(this) as a snapshot of a mutable object.
+4. Use &&, ||, ! and comparisons. Write implication as (!(condition) || (consequence)), or fully parenthesize each (condition => consequence). Avoid ternary expressions and chained equalities.
+5. Quantifiers, only when the requirement needs them: (\forall int i; 0 <= i && i < upperBound; predicate). Only bounded int quantifiers are supported; Object/E quantifiers, \exists and \sum are unsupported. Prefer a public observer over a quantifier when equivalent.
+6. A nontrivial requirement needs a nontrivial predicate. POST(true) and other constant truths are not acceptable substitutes. If validation fails, repair the syntax or expression without weakening the target requirement.
+7. Source code can contain bugs. The target NL states the intended condition. A failed test is evidence to investigate, not permission to replace the requirement with what buggy code happens to do.
+8. Examples of syntax only (not answers to this task): "empty afterwards" -> POST(this.isEmpty()); "size increased by one" -> POST(this.size() == \old(this.size()) + 1). Return one POST, no explanation.
 
-Think through the method behavior, then return only the postcondition in the form POST(predicate). Do not return Java code or an explanation.
-
-Java method and its documentation:
+Java context (other method bodies may be omitted; their declarations are API context):
 ```java
 {code}
 ```'''
@@ -80,6 +83,7 @@ def build_fun2spec_prompt(code):
         result_instruction = "Use \\result to refer to the method's return value."
     return [{"role": "user", "content": FUN2SPEC_PROMPT.format(
         code="\n".join(target), result_instruction=result_instruction,
+        requirement=lines[marker[0]].split("@@@", 1)[1].strip(),
     )}]
 
 
@@ -148,7 +152,21 @@ def extract_fun2spec_postcondition(response):
     if match:
         start = match.end()
         depth = 1
+        quote = None
+        escaped = False
         for index in range(start, len(text)):
+            char = text[index]
+            if quote:
+                if escaped:
+                    escaped = False
+                elif char == "\\":
+                    escaped = True
+                elif char == quote:
+                    quote = None
+                continue
+            if char in ('"', "'"):
+                quote = char
+                continue
             if text[index] == "(":
                 depth += 1
             elif text[index] == ")":
@@ -167,13 +185,49 @@ def extract_fun2spec_postcondition(response):
     return ""
 
 
+def normalize_assertion(code, assertion):
+    """Qualify known receiver methods and flatten layout without changing literals."""
+    helper = javahelper(code)
+    methods = {f["funcname"] for f in helper.funcs if not f["iscstr"]}
+    tokens = re.findall(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[A-Za-z_$][\w$]*|\s+|.', assertion)
+    for i, token in enumerate(tokens):
+        if token not in methods:
+            continue
+        prev = next((t for t in reversed(tokens[:i]) if not t.isspace()), "")
+        following = next((t for t in tokens[i + 1:] if not t.isspace()), "")
+        if following == "(" and prev not in (".", "new", "::", ":"):
+            tokens[i] = "this." + token
+    return "".join(" " if token.isspace() else token for token in tokens).strip()
+
+
+def is_trivial(assertion):
+    formula = assertion.removeprefix("assert").strip().removesuffix(";")
+    return re.sub(r"[\s()]", "", formula) in {"true", "!false", "1==1", "0==0"}
+
+
+def generate_with_retry(mkey, model, tokenizer, devices, prompt, temp, max_tokens,
+                        retries=3):
+    """Transport failures do not consume a specification refinement attempt."""
+    for retry in range(retries + 1):
+        try:
+            return run_model(mkey, model, tokenizer, devices, prompt, temp,
+                             max_tokens=max_tokens)
+        except Exception as exc:
+            status = getattr(exc, "status_code", None)
+            transient = status in {408, 409, 429} or (status is not None and status >= 500)
+            transient |= any(word in type(exc).__name__ for word in ("Timeout", "Connection"))
+            if not transient or retry == retries:
+                raise
+            time.sleep(min(2 ** retry, 8))
+
+
 def add_feedback(prompt, attempt, assertion, stage):
     message = (
         "\n\nAutomated Fun2Spec-style validation feedback for your previous candidate:\n"
         f"Attempt: {attempt}\n"
         f"Previous assertion: {assertion or '[no assertion extracted]'}\n"
         f"Failed stage and compiler/parser details: {stage}\n"
-        "Revise the postcondition so it matches the method documentation and is valid "
+        "Revise the postcondition so it matches only the TARGET REQUIREMENT and is valid "
         "in the Java assertion syntax specified above. Return only POST(predicate)."
     )
     prompt[-1]["content"] += message
@@ -186,8 +240,13 @@ def validate_candidate(code, assertion, filename, datasets, fallback, time_limit
     prefix, suffix, ground_truth = read_problem(code, langid)
     combinedcodes = source_directory(filename, datasets, fallback)
 
-    if not nullchecker.nullcheck(langid, prefix, suffix, ground_truth, assertion, combinedcodes):
-        return "parse/translation"
+    if is_trivial(assertion):
+        return "trivial candidate: express the target requirement instead of a constant truth"
+    try:
+        helper = javahelper(prefix + "\n" + suffix)
+        helper.trans_formula(helper.extract_formula(assertion))
+    except (AssertionError, ValueError, IndexError) as exc:
+        return f"parse/translation: {type(exc).__name__}: {exc}"
     compile_diagnostics = []
     original_run = compilechecker.subprocess.run
 
@@ -197,6 +256,7 @@ def validate_candidate(code, assertion, filename, datasets, fallback, time_limit
             kwargs["stdout"] = compilechecker.subprocess.PIPE
             kwargs["stderr"] = compilechecker.subprocess.PIPE
             kwargs["text"] = True
+            kwargs.setdefault("timeout", time_limit + 90)
             result = original_run(*args, **kwargs)
             diagnostic = (result.stderr or result.stdout or "").strip()
             if diagnostic:
@@ -214,11 +274,39 @@ def validate_candidate(code, assertion, filename, datasets, fallback, time_limit
     if not compiled:
         details = compile_diagnostics[0] if compile_diagnostics else "no javac diagnostics captured"
         return f"compilation: {details[:2000]}"
-    if not fuzzchecker.fuzzcheck(
-        langid, prefix, suffix, ground_truth, assertion, combinedcodes,
-        "soundness", time_limit=time_limit,
-    ):
-        return "Randoop test validation"
+    # Capture javac/factory/Randoop diagnostics as well as Python checker output.
+    diagnostics = []
+    original_run = fuzzchecker.subprocess.run
+
+    def capture_tests(*args, **kwargs):
+        kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        kwargs.setdefault("timeout", time_limit + 90)
+        result = original_run(*args, **kwargs)
+        if result.returncode:
+            diagnostics.append((result.stderr or result.stdout or "")[-3000:])
+        return result
+
+    output = io.StringIO()
+    fuzzchecker.subprocess.run = capture_tests
+    try:
+        with redirect_stdout(output), redirect_stderr(output):
+            tested = fuzzchecker.fuzzcheck(
+                langid, prefix, suffix, ground_truth, assertion, combinedcodes,
+                "soundness", time_limit=time_limit,
+            )
+    finally:
+        fuzzchecker.subprocess.run = original_run
+    if not tested:
+        details = "\n".join(diagnostics) or output.getvalue()[-3000:]
+        if not diagnostics:
+            error_tests = sorted(Path(fuzzchecker.tmp_dir).glob("**/ErrorTest[0-9]*.java"))
+            if error_tests:
+                test_source = error_tests[0].read_text()
+                test_start = test_source.find("@Test")
+                details += "\nGenerated failing test:\n" + test_source[max(0, test_start):][:3000]
+        return ("Randoop test validation: " + (details or
+                "Candidate failed generated tests. No counterexample was exposed by the checker.")
+                + " Keep the target NL condition; the implementation may be buggy.")
     return None
 
 
@@ -242,18 +330,24 @@ def main():
                         help="Dispatched Java inputs containing one // @@@ assertion per file.")
     parser.add_argument("--datasets", type=Path, default=Path("datasets"))
     parser.add_argument("--combinedcodesdir", type=Path, default=None)
-    parser.add_argument("--resultdir", type=Path, default=Path("results/fun2spec"))
+    parser.add_argument("--resultdir", type=Path, default=Path("results/fun2spec-v2"))
     parser.add_argument("--modellist", nargs="+", required=True, choices=sorted(modelpaths))
     parser.add_argument("--codelist", nargs="+", default=[])
     parser.add_argument("--temp", type=float, default=0.0)
     parser.add_argument("--max-retries", type=int, default=5,
                         help="Number of refinements after the initial candidate.")
     parser.add_argument("--time-limit", type=int, default=30)
+    parser.add_argument("--max-tokens", type=int, default=4096)
+    parser.add_argument("--api-retries", type=int, default=3)
+    parser.add_argument("--keep-compile-fallback", action="store_true",
+                        help="After exhausting retries, keep the first compiled candidate if tests all fail. Mark it compile-only, never test-valid (useful for buggy implementations).")
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--resume", action="store_true",
                         help="Continue incomplete inputs from their saved attempt (requires --write).")
     args = parser.parse_args()
 
+    if args.max_tokens < 1 or args.api_retries < 0 or args.time_limit < 1:
+        parser.error("max-tokens/time-limit must be positive; api-retries nonnegative")
     if args.max_retries < 0:
         parser.error("--max-retries must be nonnegative")
     if not args.write:
@@ -279,6 +373,8 @@ def main():
                 continue
 
             code = input_path.read_text(encoding="utf-8")
+            if not re.search(r"(?m)^\s*//\s*@@@", code):
+                continue  # dispatch helper inputs are not assertion tasks
             raw_path = output_dir / filename
             extract_path = output_dir / f"{filename}.extract"
             summary_path = output_dir / f"{filename}.fun2spec.json"
@@ -291,10 +387,11 @@ def main():
             if args.resume and summary_path.is_file():
                 try:
                     previous = json.loads(summary_path.read_text(encoding="utf-8"))
+                    if previous.get("implementation_version") != IMPLEMENTATION_VERSION:
+                        raise RuntimeError("checkpoint belongs to a different implementation; use a new result directory")
                     previous_attempts = previous.get("attempts", [])
                     is_complete = (
                         previous.get("selected_attempt") is not None
-                        or previous.get("skipped", False)
                         or len(previous_attempts) >= args.max_retries + 1
                     )
                     if is_complete:
@@ -302,7 +399,7 @@ def main():
                         continue
 
                     attempts = previous_attempts
-                    raw_candidates = split_saved_candidates(raw_path)[:len(attempts)]
+                    raw_candidates = [a.get("raw_response", "") for a in attempts]
                     while len(raw_candidates) < len(attempts):
                         raw_candidates.append("[previous raw response unavailable]")
                     assertions = [item.get("assertion", "") for item in attempts]
@@ -314,6 +411,11 @@ def main():
                     print(f"{filename}: could not read checkpoint ({exc}); restarting")
 
             def save_outputs():
+                selected = next((a for a in attempts if a["test_valid"]), None)
+                exhausted = len(attempts) >= args.max_retries + 1
+                if selected is None and exhausted and args.keep_compile_fallback:
+                    selected = next((a for a in attempts if a.get("compile_valid")), None)
+                selection_status = ("test-valid" if selected["test_valid"] else "compile-only") if selected else "no-candidate"
                 atomic_write_text(raw_path,
                     ("\n" + DELIMITER + "\n").join(raw_candidates) + "\n" + DELIMITER + "\n",
                 )
@@ -322,12 +424,15 @@ def main():
                 )
                 atomic_write_text(summary_path,
                     json.dumps({
+                        "implementation_version": IMPLEMENTATION_VERSION,
                         "input": str(input_path),
                         "model": mkey,
+                        "config": {"temp": args.temp, "max_tokens": args.max_tokens,
+                                   "time_limit": args.time_limit, "max_retries": args.max_retries,
+                                   "keep_compile_fallback": args.keep_compile_fallback},
                         "attempts": attempts,
-                        "selected_attempt": next(
-                            (item["attempt"] for item in attempts if item["test_valid"]), None
-                        ),
+                        "selected_attempt": selected["attempt"] if selected else None,
+                        "selection_status": selection_status,
                         "skipped": any(item.get("skipped", False) for item in attempts),
                     }, ensure_ascii=False, indent=2) + "\n",
                 )
@@ -337,28 +442,27 @@ def main():
                     prompt = build_fun2spec_prompt(code)
                     if feedback_stage is not None:
                         prompt = add_feedback(prompt, attempt, feedback_assertion, feedback_stage)
-                    response = run_model(mkey, model, tokenizer, devices, prompt, args.temp)
+                    response = generate_with_retry(
+                        mkey, model, tokenizer, devices, prompt, args.temp,
+                        args.max_tokens, args.api_retries,
+                    )
                     assertion = extract_fun2spec_postcondition(response)
+                    if assertion:
+                        assertion = normalize_assertion(move_target_method_to_end(code), assertion)
                 except Exception as exc:
                     error = f"{type(exc).__name__}: {exc}"
-                    attempts.append({
-                        "attempt": attempt,
-                        "assertion": "",
-                        "failure_stage": f"skipped after error: {error}",
-                        "test_valid": False,
-                        "skipped": True,
-                    })
-                    raw_candidates.append(f"[Skipped after error: {error}]")
-                    assertions.append("")
                     save_outputs()
-                    print(f"{filename}: skipped after attempt {attempt} error: {error}")
+                    checkpoint = json.loads(summary_path.read_text())
+                    checkpoint["generation_error"] = error
+                    atomic_write_text(summary_path, json.dumps(checkpoint, indent=2) + "\n")
+                    print(f"{filename}: generation interrupted: {error}; --resume will retry")
                     break
 
                 raw_candidates.append(response)
                 assertions.append(assertion)
 
                 if not assertion:
-                    failure_stage = "invalid formatting (no <code> assertion extracted)"
+                    failure_stage = "invalid formatting: return one complete POST(predicate) with balanced parentheses"
                 else:
                     try:
                         failure_stage = validate_candidate(
@@ -366,20 +470,13 @@ def main():
                         )
                     except Exception as exc:
                         error = f"{type(exc).__name__}: {exc}"
-                        attempts.append({
-                            "attempt": attempt,
-                            "assertion": assertion,
-                            "failure_stage": f"skipped after error: {error}",
-                            "test_valid": False,
-                            "skipped": True,
-                        })
-                        save_outputs()
-                        print(f"{filename}: skipped after attempt {attempt} error: {error}")
-                        break
+                        failure_stage = f"checker error: {error}"
 
                 attempts.append({
                     "attempt": attempt,
                     "assertion": assertion,
+                    "raw_response": response,
+                    "compile_valid": failure_stage is None or failure_stage.startswith("Randoop test validation:"),
                     "failure_stage": failure_stage,
                     "test_valid": failure_stage is None,
                 })

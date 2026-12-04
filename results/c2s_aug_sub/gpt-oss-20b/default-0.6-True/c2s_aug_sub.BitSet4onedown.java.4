@@ -1,0 +1,118 @@
+analysisWe need to produce an assert statement for the comment: "// @@@ If the bit index is non-negative, every other bit in the BitSet remains unchanged after clearing the specified bit."
+
+We are in method clear(int bitIndex). The comment says: "If the bit index is non-negative, every other bit in the BitSet remains unchanged after clearing the specified bit." That is, for all bit positions i != bitIndex, get(i) remains same as before. But also note that if bitIndex < 0, method throws exception. So the precondition is bitIndex >= 0. So assert should be: if bitIndex >= 0 => for all i != bitIndex: this.get(i) == \old(this.get(i)). But also we need to consider that if bitIndex >= 0 but wordIndex >= wordsInUse, then method just returns without changing anything. The statement still holds: no bits changed. So the assertion is correct.
+
+We also need to account that after clearing, the bit at bitIndex becomes false. But the comment only says other bits unchanged. So we assert for all i != bitIndex, get(i) unchanged. Use \forall int i; i >= 0 && i < ???. But we need range of bits: BitSet size maybe dynamic. Bits beyond length? get(i) returns false for any i beyond size? Implementation: get(int bitIndex) checks index, returns bit value. If bitIndex >= 0, it calculates wordIndex and if wordIndex >= wordsInUse returns false. So get(i) is defined for all nonnegative i. So we need to quantify over all nonnegative i. But maybe we restrict to old size? The comment: "every other bit in the BitSet remains unchanged". That includes bits beyond current logical size? Those bits are false anyway. But they remain false. So assertion: for all i >= 0 && i != bitIndex, this.get(i) == \old(this.get(i)). We can express as \forall int i; i>=0 && i != bitIndex; this.get(i) == \old(this.get(i)). But we should also add that bitIndex >= 0. Use implication: bitIndex >= 0 => that forall holds. Also we might need to ensure that i ranges over all ints? But we can just use i >= 0. It's fine.
+
+Thus assertion:
+
+assert bitIndex >= 0 => \forall int i; i >= 0 && i != bitIndex; this.get(i) == \old(this.get(i));
+
+But we need to use \old(this.get(i)). Use \old for the expression before method call. Also we need to refer to this.get(i) after the call. So correct.
+
+Thus final answer: <code>assert bitIndex >= 0 => \forall int i; i >= 0 && i != bitIndex; this.get(i) == \old(this.get(i));</code>assistantfinal<code>assert bitIndex >= 0
+       => \forall int i; i >= 0 && i != bitIndex;
+          this.get(i) == \old(this.get(i));</code>
+--------------------
+analysisWe need to produce an assert statement for the comment in clear method: "@@@ If the bit index is non-negative, every other bit in the BitSet remains unchanged after clearing the specified bit."
+
+We need to use \old for values before method. The method takes bitIndex. If bitIndex <0, throws exception. For non-negative, we clear bit. The assertion: For all indices i != bitIndex, get(i) remains unchanged. Also for indices that are out of range? BitSet has infinite? But bits beyond current wordsInUse are considered false. Clearing a bit may affect wordsInUse, but other bits unchanged. So assertion: for all i such that i != bitIndex and i >=0, this.get(i) == \old(this.get(i)). But need to consider that bitIndex may be out of bounds: if bitIndex >=0 but wordIndex >= wordsInUse, then nothing changes. Still all bits unchanged. So we can assert for all i, i >=0 and i != bitIndex: this.get(i) == \old(this.get(i)). That covers all bits.
+
+But we need to express \old. The method is void, but we can use \old(this.get(i)). In JML we may refer to \old() before method execution. So final assert: assert \forall int i; i>=0 && i!=bitIndex; this.get(i) == \old(this.get(i));.
+
+But also need to ensure bitIndex non-negative: the comment is conditionally. So we assert: if bitIndex >=0 then ... So the assert should be: assert bitIndex >=0 => \forall int i; i>=0 && i!=bitIndex; this.get(i) == \old(this.get(i));.
+
+But we might also need to consider that bitIndex may be negative: then the method throws exception, but assertion may not be needed. So we guard with bitIndex >=0. So final: assert bitIndex >= 0 => \forall int i; i >= 0 && i != bitIndex; this.get(i) == \old(this.get(i));
+
+Also we might need to use \result? Not needed.
+
+Thus output: <code>assert bitIndex >= 0 => \forall int i; i >= 0 && i != bitIndex; this.get(i) == \old(this.get(i));</code>assistantfinal<code>assert bitIndex &gt;= 0
+    => \forall int i; i &gt;= 0 && i != bitIndex;
+       this.get(i) == \old(this.get(i));</code>
+--------------------
+analysisWe need to read the code, locate comment starting with "@@@". It's in clear method. The comment: "If the bit index is non-negative, every other bit in the BitSet remains unchanged after clearing the specified bit."
+
+We need to produce assert statement for this property.
+
+We need to refer to bits before and after.
+
+We have method clear(int bitIndex). It clears bit. Condition: bitIndex <0 throws exception; else compute wordIndex etc. Then words[wordIndex] &= ~(1L << bitIndex); recalculateWordsInUse(); checkInvariants();
+
+The assertion: If bitIndex >= 0, then for all other indices j != bitIndex, get(j) remains unchanged after the operation. Also bitIndex bit becomes false. But the comment only states "every other bit remains unchanged". So we assert: if bitIndex >= 0, then for all j, j != bitIndex, get(j) == \old(get(j)). But we need to express using \old. But note that get uses bitIndex param. We can refer to this.get(j). But method is public, so we can call this.get(j). In assert, we should use \old(this.get(j)). However, we need to use this.get(j) inside postcondition? But we are writing an assert statement inside the method body, after checkInvariants() likely. The assert statement should reflect the property.
+
+Thus: assert bitIndex >= 0 => \forall int j; j != bitIndex; this.get(j) == \old(this.get(j));
+
+But also need to ensure j is within bounds? get throws exception if index negative. So j must be non-negative. But we can restrict j >= 0. But we also need to consider that get will throw if j < 0. So we restrict j >=0. Also j may be beyond current size; get returns false for any index beyond size? Actually get method in BitSet: if bitIndex < 0 throw; else compute wordIndex, if wordIndex >= wordsInUse return false. So get for any j >=0 is safe. So we can restrict j >=0.
+
+Thus assertion: assert bitIndex >= 0 => \forall int j; j >= 0 && j != bitIndex; this.get(j) == \old(this.get(j));
+
+Also we might need to assert that bitIndex < 0 case? The comment says if bit index is non-negative, every other bit remains unchanged. So we don't need to assert anything for negative indices, as method throws. But the assertion should be guarded by bitIndex >= 0.
+
+Thus final assert statement: assert bitIndex >= 0 => \forall int j; j >= 0 && j != bitIndex; this.get(j) == \old(this.get(j));
+
+But we might also want to assert that bitIndex < this.size()? Not necessary.
+
+Also maybe we should assert that bitIndex < this.size() or not? The method does nothing if wordIndex >= wordsInUse, but still bitIndex is non-negative. But comment says "every other bit remains unchanged after clearing the specified bit." Even if bitIndex is beyond wordsInUse, the method returns without modification, so still other bits unchanged. So property holds anyway.
+
+Thus final. Use \old.
+
+Return value: method returns void, so result variable not used.
+
+Thus answer: <code>assert bitIndex >= 0 => \forall int j; j >= 0 && j != bitIndex; this.get(j) == \old(this.get(j));</code> But we might need parentheses: assert (bitIndex >= 0) => ... ;.
+
+Also we might include parentheses around implication. But it's fine.
+
+Let's produce final answer.assistantfinal```java
+assert bitIndex >= 0 => \forall int j; j >= 0 && j != bitIndex; this.get(j) == \old(this.get(j));
+```
+
+--------------------
+analysisWe need to read the code snippet: There is a clear method. The comment: "@@@ If the bit index is non-negative, every other bit in the BitSet remains unchanged after clearing the specified bit." That is the specification: for any bit index >=0, after calling clear(bitIndex), all bits other than bitIndex are unchanged. Also note that the method may throw exception if bitIndex<0. The assertion should capture that for non-negative bitIndex, all other bits remain unchanged.
+
+We should express: if bitIndex >=0, then for all i != bitIndex, get(i) unchanged. But we need to use \old. Since clear modifies the BitSet in place, we need to refer to old state. We want to assert that for all i, if i != bitIndex, then this.get(i) equals \old(this.get(i)). But we also need to restrict i to valid indices? In BitSet, get(i) throws if i negative. So we need to restrict to i >=0. But we can say for all i >=0, if i != bitIndex, then ... But also if bitIndex is negative, we don't need to assert anything? The comment only for non-negative bitIndex. So we can write: if bitIndex >=0 => for all int i; i>=0 && i < Integer.MAX_VALUE? But we can't iterate infinite. But we can restrict to bits that are relevant: all i where i < Integer.MAX_VALUE? Might be too large. In these specifications, they often restrict to i >= 0 && i < \old(this.size())? But size() returns number of bits of space actually in use, not number of bits set. But BitSet can have infinite size conceptually. However, the class has words array; size is words.length * BITS_PER_WORD. So we could use words.length*BITS_PER_WORD. But we can use \old(this.size()). But after clear, size might change if clearing highest set bit reduces size. But we care about bits other than bitIndex remain unchanged. So we can restrict to 0 <= i < \old(this.size()). That covers all bits that existed before. But what about bits beyond old size? Those are false anyway. But if we clear a bit that was not set, maybe size remains same? But the assertion about unchanged bits should hold for all bits that existed before. It's safe to restrict to 0 <= i < \old(this.size()). But if the bit cleared was the highest set bit, size might reduce by 1. But bits beyond new size are irrelevant. But we only care about bits that existed before. So okay.
+
+Thus assert: bitIndex >=0 => \forall int i; 0 <= i && i < \old(this.size()); i != bitIndex => this.get(i) == \old(this.get(i));
+
+However, we need to use \old(expression) for old state. For get(i), we need \old(this.get(i)). But we cannot refer to this.get(i) inside \old? It should be \old(this.get(i)). Yes.
+
+Also we need to handle that clear might not modify bitIndex if it's already false? But the assertion says every other bit remains unchanged. That includes case where bitIndex was false; still other bits unchanged. So okay.
+
+Also, the method may not modify wordsInUse if bitIndex >= wordsInUse? But that doesn't affect bits outside. The assertion about other bits unchanged holds.
+
+Thus final assert: if bitIndex >=0 => for all i >=0 && i < \old(this.size()); i != bitIndex => this.get(i) == \old(this.get(i)).
+
+We need to use \result? Not needed.
+
+Thus final code:
+
+<code>assert bitIndex >= 0 => \forall int i; 0 <= i && i < \old(this.size()); i != bitIndex => this.get(i) == \old(this.get(i));</code>
+
+But we need to ensure parentheses: bitIndex >= 0 => ( ... ). Use parentheses: bitIndex >= 0 => \forall int i; 0 <= i && i < \old(this.size()); i != bitIndex => this.get(i) == \old(this.get(i));
+
+However, the implication operator '=>' has lower precedence than '&&' and '||', but we have 'bitIndex >= 0 => ...' which is fine. But inside quantifier we need to combine conditions: we have \forall int i; 0 <= i && i < \old(this.size()); i != bitIndex => ... The quantifier syntax: \forall int i; condition; spec. The condition is '0 <= i && i < \old(this.size());' The spec is 'i != bitIndex => this.get(i) == \old(this.get(i))'.
+
+So final assert: assert bitIndex >= 0 => \forall int i; 0 <= i && i < \old(this.size()); i != bitIndex => this.get(i) == \old(this.get(i));
+
+Make sure to use \old(this.size()) inside quantifier. But we also need to ensure that we refer to old size after clear? But we use \old(this.size()).
+
+Thus final answer.assistantfinal<code>assert bitIndex >= 0 => \forall int i; 0 <= i && i < \old(this.size()); i != bitIndex => this.get(i) == \old(this.get(i));</code>
+--------------------
+analysisWe need to produce an assert statement for the comment in clear method: 
+// @@@ If the bit index is non-negative, every other bit in the BitSet remains unchanged after clearing the specified bit.
+
+We need to express that for all bits except the specified one, their value remains same. Use \old. The method is clear(bitIndex). After execution, for all i != bitIndex, get(i) == \old(get(i)). Also need to consider bitIndex >= 0, but that's precondition. The comment says "If the bit index is non-negative". So assert that if bitIndex >= 0 => for all i != bitIndex, this.get(i) == \old(this.get(i)). But also note that the method may return early if bitIndex is out of wordsInUse; but still other bits unchanged. So assertion: if bitIndex >= 0 => forall int i; i != bitIndex; this.get(i) == \old(this.get(i)). Need to use \old(this.get(i)). Also need to restrict i? Bits are nonnegative indices? The BitSet can have arbitrary indices; but get(i) is defined for any nonnegative. So we assert for all i >=0? Actually index can be any nonnegative int. So we might restrict 0 <= i < something. But since BitSet can grow, but we only care about bits that exist? The clear method doesn't change size; so any bit index is fine. But we can assert for all i >= 0. However, some indices may be out of range? get(i) will throw if negative; but for i negative it's not defined. So we need to restrict i >= 0. So: forall int i; i >= 0 && i != bitIndex; this.get(i) == \old(this.get(i)). Might also want to restrict i < some upper bound? But no need. Use i>=0.
+
+Also need to use \result? clear returns void. So no result.
+
+Thus final assert: assert bitIndex >= 0 => \forall int i; i >= 0 && i != bitIndex; this.get(i) == \old(this.get(i));
+
+Return this as code block.
+
+Check syntax: In JML, use \forall. Provided examples use \forall int i; cond; spec. So write:
+
+assert bitIndex >= 0 => \forall int i; i >= 0 && i != bitIndex; this.get(i) == \old(this.get(i));
+
+We might need parentheses around implication: (bitIndex >= 0) => ... . But examples don't use parentheses. They use: assert index>=0 && index<=9 => ... ; So we can use bitIndex >= 0 => ... . Good.
+
+Thus final answer.assistantfinal<code>assert bitIndex >= 0 => \forall int i; i >= 0 && i != bitIndex; this.get(i) == \old(this.get(i));</code>
+--------------------

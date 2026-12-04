@@ -20,9 +20,13 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATASETS = ("buggyasrts", "buggycodes", "naturalness", "c2s_aug")
 
 
-def load_selected(result_dir):
+def load_selected(result_dir, input_dir=None):
     """Return task-id -> assertion, using the attempt selected by run_java.py."""
     selected = {}
+    if input_dir is not None:
+        for path in sorted(input_dir.glob("*onedown.java.*")):
+            if path.is_file() and re.search(r"onedown\.java\.(\d+)$", path.name):
+                selected[path.name.rsplit(".", 1)[-1]] = (path.name, None)
     for path in sorted(result_dir.glob("*.fun2spec.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         filename = Path(data.get("input", "")).name
@@ -33,7 +37,8 @@ def load_selected(result_dir):
         attempt_id = data.get("selected_attempt")
         attempt = next(
             (a for a in data.get("attempts", [])
-             if a.get("attempt") == attempt_id and a.get("test_valid")),
+             if a.get("attempt") == attempt_id and (a.get("test_valid") or
+                 (data.get("selection_status") == "compile-only" and a.get("compile_valid")))),
             None,
         ) if attempt_id is not None else None
         assertion = attempt.get("assertion", "").strip() if attempt else ""
@@ -99,28 +104,39 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--datasets", nargs="+", default=list(DEFAULT_DATASETS),
                         help="Dataset names under results/fun2spec and javacodes/fun2spec")
-    parser.add_argument("--result-root", type=Path, default=ROOT / "results/fun2spec")
+    parser.add_argument("--result-root", type=Path, default=ROOT / "results/fun2spec-v2")
     parser.add_argument("--code-root", type=Path, default=ROOT / "javacodes/fun2spec")
     parser.add_argument("--datasets-root", type=Path, default=ROOT / "datasets")
+    parser.add_argument("--model", default="gpt-oss-120b", help="Model output directory name")
+    parser.add_argument("--temp", type=float, default=0.6)
+    parser.add_argument("--summary-only", action="store_true", help="Summarize checkpoints without running equivalence tests")
     args = parser.parse_args()
 
-    print("dataset\ttasks\tselected_valid\tequiv\tacc")
-    total_tasks = total_selected = total_equiv = 0
+    print("dataset\ttasks\tselected\ttest_valid\tcompile_only\ttrivial\tequiv\tacc")
+    total_tasks = total_selected = total_equiv = total_trivial = total_compile_only = 0
     for dataset in args.datasets:
-        result_dir = args.result_root / dataset / "gpt-oss-120b" / "fun2spec-0.6"
-        selected = load_selected(result_dir)
-        checked = run_equiv_checker(dataset, selected, args.code_root, args.datasets_root)
+        result_dir = args.result_root / dataset / args.model / f"fun2spec-{args.temp}"
+        selected = load_selected(result_dir, args.code_root / dataset)
+        checked = {} if args.summary_only else run_equiv_checker(dataset, selected, args.code_root, args.datasets_root)
         correct = sum(checked.get(filename, False) for filename, _ in selected.values())
         tasks = len(selected)
         selected_count = sum(assertion is not None for _, assertion in selected.values())
+        compile_only = sum(json.loads(p.read_text()).get("selection_status") == "compile-only"
+                           for p in result_dir.glob("*onedown.java.*.fun2spec.json"))
+        trivial = sum(assertion is not None and re.sub(r"[\s()]", "", assertion) == "asserttrue;"
+                      for _, assertion in selected.values())
         acc = correct / tasks if tasks else 0.0
-        print(f"{dataset}\t{tasks}\t{selected_count}\t{correct}\t{acc:.4f} ({100*acc:.1f}%)")
+        metrics = "-\t-" if args.summary_only else f"{correct}\t{acc:.4f} ({100*acc:.1f}%)"
+        print(f"{dataset}\t{tasks}\t{selected_count}\t{selected_count - compile_only}\t{compile_only}\t{trivial}\t{metrics}")
+        total_compile_only += compile_only
+        total_trivial += trivial
         total_tasks += tasks
         total_selected += selected_count
         total_equiv += correct
 
     acc = total_equiv / total_tasks if total_tasks else 0.0
-    print(f"ALL\t{total_tasks}\t{total_selected}\t{total_equiv}\t{acc:.4f} ({100*acc:.1f}%)")
+    metrics = "-\t-" if args.summary_only else f"{total_equiv}\t{acc:.4f} ({100*acc:.1f}%)"
+    print(f"ALL\t{total_tasks}\t{total_selected}\t{total_selected - total_compile_only}\t{total_compile_only}\t{total_trivial}\t{metrics}")
 
 
 if __name__ == "__main__":

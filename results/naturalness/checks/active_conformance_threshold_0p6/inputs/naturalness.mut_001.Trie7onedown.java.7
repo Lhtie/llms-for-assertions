@@ -1,0 +1,145 @@
+package naturalness.mut_001;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.ArrayDeque;
+import java.util.List;
+import java.util.NavigableMap;
+import java.util.TreeMap;
+
+/**
+ * A simple Unicode-aware Trie (prefix tree) for arbitrary Java Strings.
+ *
+ * <p>This implementation iterates Strings by <strong>Unicode code points</strong>
+ * (not 16-bit chars) to handle surrogate pairs correctly. Each node maps a code
+ * point (int) to a child node. The trie stores one node per code point (no
+ * compression) and supports basic operations such as {@link #add(String)},
+ * {@link #remove(String)}, {@link #contains(String)}, {@link #startsWith(String)},
+ * and {@link #keysWithPrefix(String)}.</p>
+ *
+ * <p><strong>Ordering:</strong> Children are kept in a {@link TreeMap} so that
+ * {@link #keysWithPrefix(String)} returns lexicographically ordered results by
+ * code point. This is a simple, understandable choice over micro-optimizations.</p>
+ *
+ * <p><strong>Thread-safety:</strong> This class is not thread-safe.</p>
+ */
+public class Trie {
+
+    /** Root node (represents the empty prefix). */
+    private final Node root = new Node();
+
+    /** Number of distinct words stored in the trie. */
+    private int size = 0;
+
+
+    /**
+     * Returns {@code true} if the trie contains the given word.
+     *
+     * @param word the word to check (non-null)
+     * @return {@code true} if present; {@code false} otherwise
+     * @throws NullPointerException if {@code word} is null
+     */
+    public boolean contains(String word) ;
+
+    /**
+     * Returns {@code true} if there exists at least one word that starts with {@code prefix}.
+     *
+     * @param prefix any (possibly empty) prefix (non-null)
+     * @return {@code true} if any word with the prefix exists, {@code false} otherwise
+     * @throws NullPointerException if {@code prefix} is null
+     */
+    public boolean startsWith(String prefix) ;
+
+    /**
+     * Counts how many words begin with the given prefix.
+     *
+     * @param prefix any prefix (non-null)
+     * @return number of words sharing the prefix
+     * @throws NullPointerException if {@code prefix} is null
+     */
+    public int countPrefix(String prefix) ;
+
+    /**
+     * Returns a list of all words that start with {@code prefix}, in lexicographic order
+     * by Unicode code point.
+     *
+     * @param prefix any prefix (non-null)
+     * @return immutable list of words with the given prefix (possibly empty)
+     * @throws NullPointerException if {@code prefix} is null
+     */
+    public List<String> keysWithPrefix(String prefix) ;
+
+    /**
+     * Returns the number of distinct words currently stored in the trie.
+     *
+     * @return the size of the trie
+     */
+    public int size() ;
+
+    /**
+     * Returns {@code true} if the trie contains no words.
+     *
+     * @return {@code true} if empty; {@code false} otherwise
+     */
+    public boolean isEmpty() ;
+
+    // ---------------------------------------------------------------------
+    // Internal representation
+    // ---------------------------------------------------------------------
+
+    private static final class Node {
+        /** Children keyed by Unicode code point (kept sorted for lexicographic traversal). */
+        final NavigableMap<Integer, Node> children = new TreeMap<>();
+        /** Whether a word ends at this node. */
+        boolean isWord;
+        /**
+         * Number of words whose paths pass through this node (including a word
+         * ending at this node). Useful for pruning and prefix counts.
+         */
+        int pass = 0;
+    }
+
+    private static final class PathElem {
+        final Node node;
+        final Integer incomingCp; // null for root; otherwise code point from parent to this node
+        PathElem(Node node, Integer incomingCp) { this.node = node; this.incomingCp = incomingCp; }
+    }
+
+
+    /**
+     * Adds the given word to the trie if not already present.
+     *
+     * @param word the word to add (non-null)
+     * @return {@code true} if this call inserted a new word; {@code false} if it was already present
+     * @throws NullPointerException if {@code word} is null
+     */
+    public boolean add(String word) {
+        if (word == null) throw new NullPointerException("word");
+
+        Node cur = root;
+        cur.pass++; // empty prefix is passed by every word
+        int i = 0, n = word.length();
+        while (i < n) {
+            final int cp = word.codePointAt(i);
+            Node next = cur.children.get(cp);
+            if (next == null) {
+                next = new Node();
+                cur.children.put(cp, next);
+            }
+            cur = next;
+            cur.pass++;
+            i += Character.charCount(cp);
+        }
+        if (cur.isWord) {
+            // Already present: revert the pass counts we just incremented.
+            decrementPath(word);
+            return false;
+        }
+        cur.isWord = true;
+        size++;
+        return true;
+        // @@@ When a nonnull word is added, for every prefix of the word, the word will figure as an extension of the prefix in the transformed trie.
+        // assert word!=null => \forall int i; 1<=i&&i<=word.codePointCount(0,word.length()); this.keysWithPrefix(word.substring(0,word.offsetByCodePoints(0,i))).contains(word);
+    }
+}

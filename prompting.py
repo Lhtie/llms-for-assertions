@@ -367,7 +367,7 @@ def apply_chat_template(mkey, tokenizer, inst, langid, onemsg):
 
     return msgdict
 
-def transform(mkey, tid, tokenizer, code, langid, onemsg):
+def transform(mkey, tid, tokenizer, code, langid, onemsg, omit_target_body=False):
     lang, cmnt_tkn, eg_lang, srch_term = langmap[langid]
 
     lines = code.split("\n")
@@ -378,6 +378,11 @@ def transform(mkey, tid, tokenizer, code, langid, onemsg):
     code = "\n".join(lines[:asrtlno] + lines[asrtlno+1:])
 
     assert sum([i != -1 for i in cmnt_idx]) == 1, "too few or many assertions to work on"
+    if omit_target_body:
+        if langid != "java":
+            raise ValueError("Target implementation ablation supports Java only")
+        from utils.prompt_ablation import omit_target_implementation
+        code = omit_target_implementation(code)
 
     if (tid == "default"):
         header = default.format(lang)

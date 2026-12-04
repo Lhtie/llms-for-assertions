@@ -1,6 +1,7 @@
 import math
 import os
 import json
+import re
 
 from llm import (
     is_api_model,
@@ -23,7 +24,58 @@ configs = {
 
 
 def split_raw_responses(text):
-    return [chunk.strip() for chunk in text.split("-" * 20) if chunk.strip()]
+    # Empty answers still occupy candidate indices. Only remove the empty
+    # fragment AFTER the final separator; long Java comment rulers are not
+    # candidate separators.
+    if not text:
+        return []
+    chunks = re.split(r"(?m)^-{20}[ \t]*\r?$", text)
+    if len(chunks) > 1 and not chunks[-1].strip():
+        chunks.pop()
+    return [chunk.strip() for chunk in chunks]
+
+
+def align_logprob_scores(responses, scores, required_mask=None):
+    """Recover legacy caches which dropped empty-answer slots; never invent scores."""
+    if not isinstance(scores, list):
+        return None
+    if len(scores) == len(responses):
+        return scores
+    if len(scores) == sum(bool(response) for response in responses):
+        existing = iter(scores)
+        return [next(existing) if response else summarize_logprobs([])
+                for response in responses]
+    # Older splitting also cut long Java comment rulers into fragments. Scores
+    # of untouched answers can still be recovered exactly. A fragmented answer
+    # cannot be rescored by summing fragments: its conditioning was different.
+    counts = [sum(bool(part.strip()) for part in response.split('-' * 20))
+              for response in responses]
+    if required_mask is not None and len(scores) == sum(counts):
+        aligned, offset = [], 0
+        for needed, count in zip(required_mask, counts):
+            if count > 1 and needed:
+                return None
+            if count == 1:
+                aligned.append(scores[offset])
+            else:
+                missing = summarize_logprobs([])
+                if count > 1:
+                    missing['score_missing_reason'] = 'legacy_fragmented_response_without_extracted_assertion'
+                aligned.append(missing)
+            offset += count
+        return aligned
+    return None
+
+
+def usable_logprob_scores(responses, scores, required_mask=None):
+    if not isinstance(scores, list) or len(scores) != len(responses):
+        return False
+    try:
+        required_mask = required_mask if required_mask is not None else [True] * len(responses)
+        return all(not needed or not response or math.isfinite(float(score['avg_logprob']))
+                   for response, score, needed in zip(responses, scores, required_mask))
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 def logprob_path(raw_result_path):
@@ -484,16 +536,30 @@ def probcheck_file(code, langid, raw_result_path, mkey=None, mode=None, onemsg=N
 
     raw_result_path = os.fspath(raw_result_path)
     recorded_path = logprob_path(raw_result_path)
-    responses = split_raw_responses(open(raw_result_path, "r").read())
+    with open(raw_result_path, "r") as fd:
+        responses = split_raw_responses(fd.read())
+    extract_path = raw_result_path + '.extract'
+    required_mask = [True] * len(responses)
+    if os.path.isfile(extract_path):
+        with open(extract_path) as fd:
+            extracted = split_raw_responses(fd.read())
+            expected = len(extracted)
+            required_mask = [bool(assertion) for assertion in extracted]
+        if len(responses) != expected:
+            raise ValueError(f'Raw response count {len(responses)} does not match '
+                             f'{expected} extracted candidates: {raw_result_path}')
     if os.path.exists(recorded_path):
         cached = read_logprob_file(recorded_path)
-        try:
-            usable = isinstance(cached, list) and len(cached) == len(responses) and all(
-                math.isfinite(float(item['avg_logprob'])) for item in cached)
-        except (KeyError, TypeError, ValueError):
-            usable = False
-        if usable:
-            return cached
+        aligned = align_logprob_scores(responses, cached, required_mask)
+        if usable_logprob_scores(responses, aligned, required_mask):
+            if aligned != cached:
+                write_logprob_file(recorded_path, aligned)
+            return aligned
+
+    if not any(response and needed for response, needed in zip(responses, required_mask)):
+        scores = [summarize_logprobs([]) for _ in responses]
+        write_logprob_file(recorded_path, scores)
+        return scores
 
     model_dict = load_prob_model(langid, mkey)
     tokenizer = model_dict["tokenizer"]
@@ -503,7 +569,8 @@ def probcheck_file(code, langid, raw_result_path, mkey=None, mode=None, onemsg=N
 
     scores = [
         score_response(mkey, model, tokenizer, devices, prompt, response)
-        for response in responses
+        if response and needed else summarize_logprobs([])
+        for response, needed in zip(responses, required_mask)
     ]
     write_logprob_file(recorded_path, scores)
     return scores

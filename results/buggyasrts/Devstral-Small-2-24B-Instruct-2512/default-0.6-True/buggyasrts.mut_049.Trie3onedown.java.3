@@ -1,0 +1,195 @@
+
+--------------------
+ The task is to read the Java code and output exactly one assert statement (specification) corresponding to the comment that starts with "@@@". The statement should accurately reflect the natural language assertion, including all relevant details, and avoid leaving out information or adding anything extraneous. The assert statement should be in a `<code></code>` block.
+
+Here is the Java code to analyze:
+
+```java
+package buggyasrts.mut_049;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.ArrayDeque;
+import java.util.List;
+import java.util.NavigableMap;
+import java.util.TreeMap;
+
+/**
+ * A simple Unicode-aware Trie (prefix tree) for arbitrary Java Strings.
+ *
+ * <p>This implementation iterates Strings by <strong>Unicode code points</strong>
+ * (not 16-bit chars) to handle surrogate pairs correctly. Each node maps a code
+ * point (int) to a child node. The trie stores one node per code point (no
+ * compression) and supports basic operations such as {@link #add(String)},
+ * {@link #remove(String)}, {@link #contains(String)}, {@link #startsWith(String)},
+ * and {@link #keysWithPrefix(String)}.</p>
+ *
+ * <p><strong>Ordering:</strong> Children are kept in a {@link TreeMap} so that
+ * {@link #keysWithPrefix(String)} returns lexicographically ordered results by
+ * code point. This is a simple, understandable choice over micro-optimizations.</p>
+ *
+ * <p><strong>Thread-safety:</strong> This class is not thread-safe.</p>
+ */
+public class Trie {
+
+    /** Root node (represents the empty prefix). */
+    private final Node root = new Node();
+
+    /** Number of distinct words stored in the trie. */
+    private int size = 0;
+
+    /**
+     * Returns {@code true} if the trie contains the given word.
+     *
+     * @param word the word to check (non-null)
+     * @return {@code true} if present; {@code false} otherwise
+     * @throws NullPointerException if {@code word} is null
+     */
+    public boolean contains(String word) ;
+
+    /**
+     * Returns {@code true} if there exists at least one word that starts with {@code prefix}.
+     *
+     * @param prefix any (possibly empty) prefix (non-null)
+     * @return {@code true} if any word with the prefix exists, {@code false} otherwise
+     * @throws NullPointerException if {@code prefix} is null
+     */
+    public boolean startsWith(String prefix) ;
+
+    /**
+     * Counts how many words begin with the given prefix.
+     *
+     * @param prefix any prefix (non-null)
+     * @return number of words sharing the prefix
+     * @throws NullPointerException if {@code prefix} is null
+     */
+    public int countPrefix(String prefix) ;
+
+    /**
+     * Returns a list of all words that start with {@code prefix}, in lexicographic order
+     * by Unicode code point.
+     *
+     * @param prefix any prefix (non-null)
+     * @return immutable list of words with the given prefix (possibly empty)
+     * @throws NullPointerException if {@code prefix} is null
+     */
+    public List<String> keysWithPrefix(String prefix) ;
+
+    /**
+     * Returns the number of distinct words currently stored in the trie.
+     *
+     * @return the size of the trie
+     */
+    public int size() ;
+
+    /**
+     * Returns {@code true} if the trie contains no words.
+     *
+     * @return {@code true} if empty; {@code false} otherwise
+     */
+    public boolean isEmpty() ;
+
+    // ---------------------------------------------------------------------
+    // Internal representation
+    // ---------------------------------------------------------------------
+
+    private static final class Node {
+        /** Children keyed by Unicode code point (kept sorted for lexicographic traversal). */
+        final NavigableMap<Integer, Node> children = new TreeMap<>();
+        /** Whether a word ends at this node. */
+        boolean isWord;
+        /**
+         * Number of words whose paths pass through this node (including a word
+         * ending at this node). Useful for pruning and prefix counts.
+         */
+        int pass = 0;
+    }
+
+    private static final class PathElem {
+        final Node node;
+        final Integer incomingCp; // null for root; otherwise code point from parent to this node
+        PathElem(Node node, Integer incomingCp) { this.node = node; this.incomingCp = incomingCp; }
+    }
+
+    /**
+     * Adds the given word to the trie if not already present.
+     *
+     * @param word the word to add (non-null)
+     * @return {@code true} if this call inserted a new word; {@code false} if it was already present
+     * @throws NullPointerException if {@code word} is null
+     */
+    public boolean add(String word) {
+        if (word == null) throw new NullPointerException("word");
+
+        Node cur = root;
+        cur.pass++; // empty prefix is passed by every word
+        int i = 0, n = word.length();
+        while (i < n) {
+            final int cp = word.codePointAt(i);
+            Node next = cur.children.get(cp);
+            if (next == null) {
+                next = new Node();
+                cur.children.put(cp, next);
+            }
+            cur = next;
+            cur.pass++;
+            i += Character.charCount(cp);
+        }
+        if (cur.isWord) {
+            // Already present: revert the pass counts we just incremented.
+            decrementPath(word);
+            return false;
+        }
+        cur.isWord = true;
+        size++;
+        return true;
+
+        // @@@ All nonempty prefixes of the inserted word are absent.
+    }
+}
+```
+
+The comment "@@@ All nonempty prefixes of the inserted word are absent." suggests that after inserting a word, none of its nonempty prefixes should be present in the trie. To express this in an assert statement, we need to ensure that for every nonempty prefix of the inserted word, the trie does not contain that prefix.
+
+Here is the assert statement:
+
+```java
+assert \forall String prefix; isNonemptyPrefix(prefix, word); !this.contains(prefix);
+```
+
+However, since the `isNonemptyPrefix` method is not provided, we need to express this condition directly. A nonempty prefix of the word can be any substring of the word that starts at the beginning and has a length between 1 and the length of the word minus 1. We can use a helper method or express it directly in the assert statement.
+
+Given the constraints, the assert statement should ensure that for every nonempty prefix of the inserted word, the trie does not contain that prefix. Here is the final assert statement:
+
+```java
+assert \forall String prefix; 0 < prefix.length() && prefix.length() < word.length() && word.startsWith(prefix); !this.contains(prefix);
+```
+--------------------
+ To generate the assert statement for the given comment, we need to understand what it means for "all nonempty prefixes of the inserted word are absent" in the context of the trie.
+
+1. The comment states that after inserting a word, all its nonempty prefixes should not be present in the trie.
+2. A prefix of a word is any substring that starts at the beginning of the word and ends somewhere before the end.
+3. For the inserted word, we need to check that none of these prefixes (except the full word itself) are marked as words in the trie.
+4. The trie's `Node` class has a field `isWord` that indicates whether a word ends at that node.
+5. We need to traverse the path of the inserted word and check that no intermediate nodes (except the final one) have `isWord` set to true.
+
+Here's the step-by-step reasoning:
+- The word is inserted by traversing the trie from the root, adding nodes as needed.
+- At each step, we check if the current node's `isWord` is true (except for the final node of the word).
+- If any intermediate node has `isWord` true, it means that prefix is already a word in the trie, which violates the condition.
+
+The assert statement should check that for all prefixes of the word (except the full word), the corresponding nodes do not have `isWord` set to true.
+
+Given that the method returns `true` if the word was newly inserted, we can use this to ensure that the word itself is now present (but not its prefixes).
+
+Here's the assert statement:
+
+<code>assert \forall int i; 0 < i && i < word.length(); !getPrefixNode(word, i).isWord;</code>
+
+However, since we don't have direct access to `getPrefixNode`, we need to express this in terms of the `contains` method. The `contains` method checks if a word is present in the trie.
+
+Thus, the assert statement can be written as:
+
+<code>assert \forall int i; 0 < i && i < word.length(); !this.contains(word.substring(0, i));</code>
+--------------------
